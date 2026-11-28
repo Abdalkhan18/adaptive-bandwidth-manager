@@ -1,0 +1,25 @@
+# S5 policy "static20" for M1's scenario runner. Same as the team policy.yaml
+# except the bulk ceilings. Start the manager with it from the repo root:
+#   sudo ip netns exec gw ./venv/bin/python main.py --policy testbed/policies/s5_static20.yaml
+# then:  sudo ./run_scenario.py adaptive --tag static20
+# normal_max == max, so M5 has nothing to lend and logs "adaptive lending is OFF".
+interface: v-lan-gw
+total_mbps: 20
+poll_seconds: 2
+
+classes:
+  realtime: {priority: 1, min_mbps: 6, max_mbps: 20}
+  bulk:     {priority: 3, min_mbps: 2, max_mbps: 20, normal_max_mbps: 20}
+
+clients:
+  - {ip: 10.0.0.2, limit_mbps: 10}
+  - {ip: 10.0.0.3, limit_mbps: 10}
+  - {ip: 10.0.0.4, limit_mbps: 10}
+
+rules:
+  - {class: realtime, proto: udp, port: 5202}   # fake call      (traffic.py PORT_CALL)
+  - {class: bulk,     proto: tcp, port: 5201}   # big download   (traffic.py PORT_BULK)
+
+adaptive:
+  active_threshold_mbps: 0.2
+  idle_cycles_before_lend: 3

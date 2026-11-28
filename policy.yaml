@@ -1,0 +1,21 @@
+interface: v-lan-gw        # gateway interface facing the clients (we shape its egress = downloads)
+total_mbps: 20
+poll_seconds: 2
+
+classes:                   # lower priority number = more important
+  realtime: {priority: 1, min_mbps: 6, max_mbps: 20}
+  bulk:     {priority: 3, min_mbps: 2, max_mbps: 20, normal_max_mbps: 12}
+  # 'default' is built in: all unmatched traffic
+
+clients:                   # order in the file = client number 1, 2, 3
+  - {ip: 10.0.0.2, limit_mbps: 10}
+  - {ip: 10.0.0.3, limit_mbps: 10}
+  - {ip: 10.0.0.4, limit_mbps: 10}
+
+rules:                     # a rule matches traffic to OR from that port
+  - {class: realtime, proto: udp, port: 5202}   # fake video call
+  - {class: bulk,     proto: tcp, port: 5201}   # big download
+
+adaptive:
+  active_threshold_mbps: 0.2     # realtime above this = in use
+  idle_cycles_before_lend: 3

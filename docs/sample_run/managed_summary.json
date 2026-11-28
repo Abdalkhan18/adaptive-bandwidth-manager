@@ -1,0 +1,19 @@
+{
+  "scenario": "managed",
+  "mode": "managed",
+  "seconds": 60,
+  "c1_bulk_avg_mbps": 9.993,
+  "c2_bulk_avg_mbps": null,
+  "c3_bulk_avg_mbps": null,
+  "call_avg_mbps": 1.998,
+  "call_jitter_avg_ms": 0.032,
+  "call_loss_avg_pct": 0.0,
+  "rtt_source": "every ping reply",
+  "rtt_idle_avg_ms": 0.134,
+  "rtt_loaded_avg_ms": 0.062,
+  "rtt_loaded_p95_ms": 0.13,
+  "ping_sent": 295,
+  "ping_received": 295,
+  "ping_loss_pct": 0.0,
+  "warnings": []
+}

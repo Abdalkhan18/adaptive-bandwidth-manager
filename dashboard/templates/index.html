@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Adaptive Bandwidth Manager — Live Dashboard</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --bg-glow: radial-gradient(circle at 18% -10%, rgba(56, 189, 248, 0.12), transparent 42%),
+                 radial-gradient(circle at 82% -12%, rgba(167, 139, 250, 0.1), transparent 40%);
+      --surface: #0f172a;
+      --surface-elevated: #141f36;
+      --surface-inset: #09101f;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.24);
+      --text: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --muted: #8b9bb4;
+
+      --blue: #38bdf8;
+      --blue-soft: rgba(56, 189, 248, 0.14);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.14);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.15);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.15);
+
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 7px;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      color-scheme: dark;
+    }
+
+    body {
+      font-family: var(--sans);
+      background-color: var(--bg);
+      background-image: var(--bg-glow);
+      background-attachment: fixed;
+      color: var(--text);
+      line-height: 1.5;
+      padding: 20px;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px 22px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(167, 139, 250, 0.2));
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      color: var(--blue);
+    }
+
+    .title-group h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .subtitle {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .status-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      background: var(--surface-inset);
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .live-pill strong {
+      color: var(--text);
+      font-family: var(--mono);
+      font-weight: 600;
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.65);
+      animation: pulse 2s infinite;
+      flex-shrink: 0;
+    }
+
+    .live-dot.offline {
+      background: var(--red);
+      animation: none;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.7);
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6); }
+      70% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
+
+    .mode-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 7px 14px;
+      border-radius: 999px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      transition: all 0.25s ease;
+    }
+
+    .mode-NORMAL {
+      background: var(--blue-soft);
+      color: var(--blue);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.14);
+    }
+
+    .mode-LENT {
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      box-shadow: 0 0 18px rgba(34, 197, 94, 0.18);
+    }
+
+    /* Error Banner (Scenario S7) */
+    #error-banner {
+      display: none;
+      background: linear-gradient(90deg, rgba(239, 68, 68, 0.16), rgba(239, 68, 68, 0.08));
+      border: 1px solid rgba(239, 68, 68, 0.55);
+      border-left: 4px solid var(--red);
+      color: #fecaca;
+      border-radius: var(--radius-md);
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      box-shadow: 0 8px 24px rgba(239, 68, 68, 0.12);
+    }
+
+    .error-inner {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .error-icon {
+      color: var(--red);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    #error-banner strong {
+      color: #fca5a5;
+      display: block;
+      font-size: 0.9rem;
+      margin-bottom: 4px;
+    }
+
+    #error-text {
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      word-break: break-word;
+      color: #fee2e2;
+    }
+
+    /* KPI Overview Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 15px 18px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .kpi-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .kpi-value {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+    }
+
+    .kpi-unit {
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .kpi-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kpi-sub.good { color: var(--green); }
+    .kpi-sub.warn { color: var(--amber); }
+    .kpi-sub.info { color: var(--blue); }
+
+    /* Main Grid Layout */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .card-title svg {
+      color: var(--blue);
+      flex-shrink: 0;
+    }
+
+    .card-header h2 {
+      font-size: 0.98rem;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    .card-hint {
+      font-size: 0.76rem;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-tick {
+      display: inline-block;
+      width: 2px;
+      height: 11px;
+      background: #f8fafc;
+      border-radius: 1px;
+    }
+
+    /* Metric Rows & Bars */
+    .metrics-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .bar-row {
+      background: var(--surface-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      transition: border-color 0.2s ease;
+    }
+
+    .bar-row:hover {
+      border-color: var(--border-strong);
+    }
+
+    .bar-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 9px;
+    }
+
+    .bar-identity {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .bar-name {
+      font-weight: 600;
+      font-size: 0.92rem;
+      color: var(--text);
+    }
+
+    .bar-name.mono {
+      font-family: var(--mono);
+      font-size: 0.88rem;
+    }
+
+    .tag {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .tag-realtime { background: var(--purple-soft); color: var(--purple); }
+    .tag-lent { background: var(--green-soft); color: var(--green); }
+    .tag-warn { background: var(--amber-soft); color: var(--amber); }
+    .tag-bulk { background: var(--blue-soft); color: var(--blue); }
+
+    .bar-readout {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .bar-readout strong {
+      color: var(--text);
+      font-size: 0.94rem;
+    }
+
+    .track {
+      position: relative;
+      height: 12px;
+      background: rgba(15, 23, 42, 0.9);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    .fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1), background 0.35s ease;
+    }
+
+    .fill-realtime {
+      background: linear-gradient(90deg, #7c3aed, #a78bfa);
+      box-shadow: 0 0 12px rgba(167, 139, 250, 0.35);
+    }
+
+    .fill-bulk, .fill-client {
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.3);
+    }
+
+    .fill-lent {
+      background: linear-gradient(90deg, #16a34a, #4ade80);
+      box-shadow: 0 0 12px rgba(34, 197, 94, 0.35);
+    }
+
+    .fill-warn {
+      background: linear-gradient(90deg, #d97706, #fbbf24);
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.4);
+    }
+
+    .min-marker {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #ffffff;
+      box-shadow: 0 0 6px rgba(255, 255, 255, 0.85);
+      z-index: 2;
+    }
+
+    .bar-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-top: 7px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .empty-state {
+      color: var(--muted);
+      font-size: 0.86rem;
+      padding: 24px 12px;
+      text-align: center;
+      background: var(--surface-inset);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    /* Events List */
+    .events-list {
+      list-style: none;
+      max-height: 280px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-right: 4px;
+    }
+
+    .events-list li {
+      padding: 9px 12px;
+      background: var(--surface-inset);
+      border: 1px solid var(--border);
+      border-left: 3px solid rgba(56, 189, 248, 0.55);
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      font-size: 0.82rem;
+    }
+
+    .events-list li.event-empty {
+      border-left-color: var(--border);
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .ev-time {
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      color: var(--blue);
+      background: var(--blue-soft);
+      padding: 2px 7px;
+      border-radius: 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ev-msg {
+      color: var(--text-secondary);
+      font-family: var(--mono);
+      word-break: break-word;
+    }
+
+    .count-pill {
+      font-size: 0.75rem;
+      font-family: var(--mono);
+      color: var(--text-secondary);
+      background: var(--surface-inset);
+      border: 1px solid var(--border);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    /* Policy Panel */
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-small {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--surface-inset);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+      padding: 5px 11px;
+      border-radius: var(--radius-sm);
+      font-size: 0.76rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .btn-small:hover {
+      border-color: var(--blue);
+      color: var(--blue);
+      background: var(--blue-soft);
+    }
+
+    .btn-small:active {
+      transform: translateY(1px);
+    }
+
+    pre#policy-box {
+      background: var(--surface-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      font-family: var(--mono);
+      font-size: 0.79rem;
+      line-height: 1.55;
+      color: #cbd5e1;
+      max-height: 280px;
+      overflow: auto;
+      white-space: pre;
+      tab-size: 2;
+    }
+
+    /* Subtle JSON Highlighting */
+    .json-key { color: #7dd3fc; }
+    .json-str { color: #86efac; }
+    .json-num { color: #fbbf24; }
+    .json-bool { color: #c4b5fd; }
+
+    /* Custom Dark Scrollbars */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.4);
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 960px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      body {
+        padding: 12px;
+      }
+      header {
+        padding: 14px 16px;
+      }
+      .brand-icon {
+        width: 36px;
+        height: 36px;
+      }
+      .title-group h1 {
+        font-size: 1.06rem;
+      }
+      .status-group {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .kpi-card {
+        padding: 12px 14px;
+      }
+      .kpi-value {
+        font-size: 1.25rem;
+      }
+      .card {
+        padding: 14px 15px;
+      }
+      .events-list li {
+        flex-direction: column;
+        gap: 5px;
+      }
+    }
+
+    @media (max-width: 380px) {
+      .kpi-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+          </svg>
+        </div>
+        <div class="title-group">
+          <h1>Adaptive Bandwidth Manager</h1>
+          <div class="subtitle">Linux HTB + fq_codel + nftables Live Gateway Monitor</div>
+        </div>
+      </div>
+
+      <div class="status-group">
+        <div class="live-pill" title="Polls /api/state every 2 seconds">
+          <span id="live-dot" class="live-dot"></span>
+          <span>Updated</span>
+          <strong id="last-updated">--:--:--</strong>
+        </div>
+        <div id="mode-badge" class="mode-badge mode-NORMAL">NORMAL</div>
+      </div>
+    </header>
+
+    <div id="error-banner" role="alert">
+      <div class="error-inner">
+        <svg class="error-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="12"/>
+          <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        <div>
+          <strong>Policy Validation Error (retaining previous valid configuration)</strong>
+          <span id="error-text"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- At-a-glance Summary Strip -->
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-label">Active Throughput</span>
+        <div class="kpi-value">
+          <span id="kpi-throughput">0.00</span>
+          <span class="kpi-unit">Mbps</span>
+        </div>
+        <span id="kpi-util-pct" class="kpi-sub info">0% of link capacity</span>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-label">Link Capacity</span>
+        <div class="kpi-value">
+          <span id="total-mbps">--</span>
+          <span class="kpi-unit">Mbps</span>
+        </div>
+        <span class="kpi-sub">Configured HTB root ceiling</span>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-label">Allocation State</span>
+        <div class="kpi-value" id="kpi-mode-title">Standard</div>
+        <span id="kpi-mode-desc" class="kpi-sub info">Default class ceilings enforced</span>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-label">Monitored Clients</span>
+        <div class="kpi-value">
+          <span id="kpi-clients-count">0</span>
+          <span class="kpi-unit">active</span>
+        </div>
+        <span id="kpi-clients-warn" class="kpi-sub good">All within limits</span>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="20" x2="18" y2="10"/>
+              <line x1="12" y1="20" x2="12" y2="4"/>
+              <line x1="6" y1="20" x2="6" y2="14"/>
+            </svg>
+            <h2>Traffic Classes (HTB)</h2>
+          </div>
+          <span class="card-hint">
+            <span class="legend-tick"></span>
+            White tick = guaranteed min rate
+          </span>
+        </div>
+        <div id="classes-container" class="metrics-stack"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+              <line x1="8" y1="21" x2="16" y2="21"/>
+              <line x1="12" y1="17" x2="12" y2="21"/>
+            </svg>
+            <h2>Clients (Per-Client Limit)</h2>
+          </div>
+          <span class="card-hint">Amber alert at &ge;92% of ceiling</span>
+        </div>
+        <div id="clients-container" class="metrics-stack"></div>
+      </section>
+    </div>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+            </svg>
+            <h2>Adaptive Controller Events</h2>
+          </div>
+          <span id="event-count" class="count-pill">0 events</span>
+        </div>
+        <ul id="events-list" class="events-list"></ul>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="16" y1="13" x2="8" y2="13"/>
+              <line x1="16" y1="17" x2="8" y2="17"/>
+            </svg>
+            <h2>Active Policy (/api/policy)</h2>
+          </div>
+          <div class="btn-group">
+            <button class="btn-small" id="copy-policy-btn" onclick="copyPolicy()">Copy</button>
+            <button class="btn-small" onclick="fetchPolicy()">Refresh Policy</button>
+          </div>
+        </div>
+        <pre id="policy-box">Loading active policy...</pre>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    let lastErrorState = null;
+    let rawPolicyJson = "";
+
+    function formatClock(unixSec) {
+      if (!unixSec) return "--:--:--";
+      const d = new Date(unixSec * 1000);
+      return d.toLocaleTimeString([], { hour12: false });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function highlightJson(jsonText) {
+      const escaped = escapeHtml(jsonText);
+      return escaped.replace(
+        /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
+        (match) => {
+          if (/^"/.test(match)) {
+            if (/:$/.test(match)) return `<span class="json-key">${match}</span>`;
+            return `<span class="json-str">${match}</span>`;
+          }
+          if (/true|false|null/.test(match)) return `<span class="json-bool">${match}</span>`;
+          return `<span class="json-num">${match}</span>`;
+        }
+      );
+    }
+
+    function renderClasses(classesObj, mode) {
+      const container = document.getElementById("classes-container");
+      const entries = Object.entries(classesObj || {});
+      if (!entries.length) {
+        container.innerHTML = '<div class="empty-state">No class metrics available.</div>';
+        return;
+      }
+
+      container.innerHTML = entries.map(([name, info]) => {
+        const mbps = Number(info.mbps || 0);
+        const min = Number(info.min || 0);
+        const ceil = Math.max(Number(info.ceil || 1), 0.1);
+        const pct = Math.min(100, Math.max(0, (mbps / ceil) * 100));
+        const minPct = Math.min(100, Math.max(0, (min / ceil) * 100));
+
+        let fillClass = "fill-bulk";
+        let tagHtml = '<span class="tag tag-bulk">Class</span>';
+        if (name === "realtime") {
+          fillClass = "fill-realtime";
+          tagHtml = '<span class="tag tag-realtime">Priority</span>';
+        } else if (name === "bulk" && mode === "LENT") {
+          fillClass = "fill-lent";
+          tagHtml = '<span class="tag tag-lent">Borrowing</span>';
+        }
+
+        return `
+          <div class="bar-row">
+            <div class="bar-top">
+              <div class="bar-identity">
+                <span class="bar-name">${escapeHtml(name)}</span>
+                ${tagHtml}
+              </div>
+              <span class="bar-readout">
+                <strong>${mbps.toFixed(2)}</strong> / ${ceil.toFixed(1)} Mbps
+              </span>
+            </div>
+            <div class="track">
+              <div class="min-marker" style="left:${minPct.toFixed(1)}%" title="Guaranteed min: ${min} Mbps"></div>
+              <div class="fill ${fillClass}" style="width:${pct.toFixed(1)}%"></div>
+            </div>
+            <div class="bar-meta">
+              <span>Guaranteed min: ${min.toFixed(1)} Mbps</span>
+              <span>${pct.toFixed(0)}% of ceiling</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderClients(clientsObj) {
+      const container = document.getElementById("clients-container");
+      const entries = Object.entries(clientsObj || {});
+      if (!entries.length) {
+        container.innerHTML = '<div class="empty-state">No client metrics available.</div>';
+        return;
+      }
+
+      container.innerHTML = entries.map(([ip, info]) => {
+        const mbps = Number(info.mbps || 0);
+        const limit = Math.max(Number(info.limit_mbps || 1), 0.1);
+        const pct = Math.min(100, Math.max(0, (mbps / limit) * 100));
+        const isWarn = pct >= 92;
+        const fillClass = isWarn ? "fill-warn" : "fill-client";
+        const tagHtml = isWarn ? '<span class="tag tag-warn">Near Limit</span>' : "";
+
+        return `
+          <div class="bar-row">
+            <div class="bar-top">
+              <div class="bar-identity">
+                <span class="bar-name mono">${escapeHtml(ip)}</span>
+                ${tagHtml}
+              </div>
+              <span class="bar-readout">
+                <strong>${mbps.toFixed(2)}</strong> / ${limit.toFixed(1)} Mbps
+              </span>
+            </div>
+            <div class="track">
+              <div class="fill ${fillClass}" style="width:${pct.toFixed(1)}%"></div>
+            </div>
+            <div class="bar-meta">
+              <span>Egress cap: ${limit.toFixed(1)} Mbps</span>
+              <span>${pct.toFixed(0)}% utilized</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderEvents(eventsList) {
+      const list = document.getElementById("events-list");
+      const countEl = document.getElementById("event-count");
+      const events = (eventsList || []).slice().reverse();
+      countEl.textContent = `${events.length} event${events.length === 1 ? "" : "s"}`;
+
+      if (!events.length) {
+        list.innerHTML = '<li class="event-empty"><span class="ev-msg" style="color:var(--muted)">No adaptive events logged yet.</span></li>';
+        return;
+      }
+
+      list.innerHTML = events.map(ev => `
+        <li>
+          <span class="ev-time">${formatClock(ev.t)}</span>
+          <span class="ev-msg">${escapeHtml(ev.msg)}</span>
+        </li>
+      `).join("");
+    }
+
+    function updateSummaryKpis(state, mode) {
+      const totalMbps = Number(state.total_mbps || 0);
+      const classEntries = Object.values(state.classes || {});
+      const activeMbps = classEntries.reduce((sum, info) => sum + Number(info.mbps || 0), 0);
+      const utilPct = totalMbps > 0 ? Math.min(100, (activeMbps / totalMbps) * 100) : 0;
+
+      document.getElementById("kpi-throughput").textContent = activeMbps.toFixed(2);
+      const utilEl = document.getElementById("kpi-util-pct");
+      utilEl.textContent = `${utilPct.toFixed(0)}% of link capacity`;
+      utilEl.className = `kpi-sub ${utilPct >= 90 ? "warn" : "info"}`;
+
+      const modeTitle = document.getElementById("kpi-mode-title");
+      const modeDesc = document.getElementById("kpi-mode-desc");
+      if (mode === "LENT") {
+        modeTitle.textContent = "Lending";
+        modeDesc.textContent = "Idle capacity lent to bulk traffic";
+        modeDesc.className = "kpi-sub good";
+      } else {
+        modeTitle.textContent = "Standard";
+        modeDesc.textContent = "Default class ceilings enforced";
+        modeDesc.className = "kpi-sub info";
+      }
+
+      const clientEntries = Object.values(state.clients || {});
+      const nearLimitCount = clientEntries.filter(info => {
+        const mbps = Number(info.mbps || 0);
+        const limit = Math.max(Number(info.limit_mbps || 1), 0.1);
+        return (mbps / limit) * 100 >= 92;
+      }).length;
+
+      document.getElementById("kpi-clients-count").textContent = String(clientEntries.length);
+      const warnEl = document.getElementById("kpi-clients-warn");
+      if (!clientEntries.length) {
+        warnEl.textContent = "No active clients";
+        warnEl.className = "kpi-sub";
+      } else if (nearLimitCount > 0) {
+        warnEl.textContent = `${nearLimitCount} client${nearLimitCount === 1 ? "" : "s"} near ceiling`;
+        warnEl.className = "kpi-sub warn";
+      } else {
+        warnEl.textContent = "All clients within limits";
+        warnEl.className = "kpi-sub good";
+      }
+    }
+
+    async function fetchPolicy() {
+      const box = document.getElementById("policy-box");
+      try {
+        const res = await fetch("/api/policy");
+        const data = await res.json();
+        rawPolicyJson = JSON.stringify(data.policy, null, 2) || "null";
+        box.innerHTML = highlightJson(rawPolicyJson);
+      } catch (err) {
+        rawPolicyJson = "";
+        box.textContent = "Unable to fetch /api/policy";
+      }
+    }
+
+    function copyPolicy() {
+      const btn = document.getElementById("copy-policy-btn");
+      const text = rawPolicyJson || document.getElementById("policy-box").textContent;
+      if (!text) return;
+
+      const onCopied = () => {
+        btn.textContent = "Copied";
+        setTimeout(() => { btn.textContent = "Copy"; }, 1400);
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(onCopied).catch(() => fallbackCopy(text, onCopied));
+      } else {
+        fallbackCopy(text, onCopied);
+      }
+    }
+
+    function fallbackCopy(text, done) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); done(); } catch (_) {}
+      document.body.removeChild(ta);
+    }
+
+    async function pollState() {
+      const dot = document.getElementById("live-dot");
+      try {
+        const res = await fetch("/api/state");
+        const state = await res.json();
+
+        dot.classList.remove("offline");
+
+        const mode = (state.mode || "NORMAL").toUpperCase();
+        const badge = document.getElementById("mode-badge");
+        badge.textContent = mode;
+        badge.className = `mode-badge mode-${mode === "LENT" ? "LENT" : "NORMAL"}`;
+
+        document.getElementById("total-mbps").textContent = Number(state.total_mbps || 0).toFixed(0);
+        document.getElementById("last-updated").textContent = formatClock(state.time);
+
+        const banner = document.getElementById("error-banner");
+        if (state.policy_error) {
+          banner.style.display = "block";
+          document.getElementById("error-text").textContent = state.policy_error;
+        } else {
+          banner.style.display = "none";
+          if (lastErrorState) fetchPolicy();
+        }
+        lastErrorState = state.policy_error || null;
+
+        updateSummaryKpis(state, mode);
+        renderClasses(state.classes, mode);
+        renderClients(state.clients);
+        renderEvents(state.events);
+      } catch (err) {
+        dot.classList.add("offline");
+        console.error("Dashboard poll error:", err);
+      }
+    }
+
+    fetchPolicy();
+    pollState();
+    setInterval(pollState, 2000);
+  </script>
+</body>
+</html>

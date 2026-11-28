@@ -1,0 +1,82 @@
+[run] managed: S2: manager on, same traffic as baseline  (mode=managed, 60 s)
+[run] found HTB tree on v-lan-gw, measuring the manager
+  t=  1s  c1=   0.00  c2=   0.00  c3=   0.00 Mbit/s  rtt=       -  loss=     -  ping-c2 start
+  t=  2s  c1=   0.00  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.138  loss=     -  
+  t=  3s  c1=   0.00  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.126  loss=     -  
+  t=  4s  c1=   0.00  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.146  loss=     -  
+  t=  5s  c1=   0.00  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.126  loss=     -  bulk-c1 start
+  t=  6s  c1=   9.61  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.075  loss=     -  
+  t=  7s  c1=  10.04  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.071  loss=     -  
+  t=  8s  c1=   9.99  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.123  loss=     -  
+  t=  9s  c1=   9.99  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.076  loss=     -  
+  t= 10s  c1=   9.98  c2=   0.00  c3=   0.00 Mbit/s  rtt=    0.06  loss=     -  
+  t= 11s  c1=  10.03  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.104  loss=     -  
+  t= 12s  c1=   9.99  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.113  loss=     -  
+  t= 13s  c1=  10.00  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.099  loss=     -  
+  t= 14s  c1=  10.01  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.115  loss=     -  
+  t= 15s  c1=   9.99  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.106  loss=     -  call-c2 start
+  t= 16s  c1=   9.96  c2=   2.01  c3=   0.00 Mbit/s  rtt=   0.037  loss=     -  
+  t= 17s  c1=  10.04  c2=   2.06  c3=   0.00 Mbit/s  rtt=   0.035  loss=   0.0  
+  t= 18s  c1=   9.97  c2=   2.06  c3=   0.00 Mbit/s  rtt=   0.045  loss=   0.0  
+  t= 19s  c1=   9.99  c2=   2.07  c3=   0.00 Mbit/s  rtt=   0.038  loss=   0.0  
+  t= 20s  c1=  10.01  c2=   2.05  c3=   0.00 Mbit/s  rtt=   0.038  loss=   0.0  
+  t= 21s  c1=  10.00  c2=   2.07  c3=   0.00 Mbit/s  rtt=   0.041  loss=   0.0  
+  t= 22s  c1=   9.99  c2=   2.05  c3=   0.00 Mbit/s  rtt=   0.041  loss=   0.0  
+  t= 23s  c1=  10.00  c2=   2.07  c3=   0.00 Mbit/s  rtt=   0.044  loss=   0.0  
+  t= 24s  c1=   9.99  c2=   2.07  c3=   0.00 Mbit/s  rtt=   0.042  loss=   0.0  
+  t= 25s  c1=  10.00  c2=   2.07  c3=   0.00 Mbit/s  rtt=   0.032  loss=   0.0  
+  t= 26s  c1=  10.01  c2=   2.05  c3=   0.00 Mbit/s  rtt=   0.041  loss=   0.0  
+  t= 27s  c1=  10.01  c2=   2.06  c3=   0.00 Mbit/s  rtt=   0.048  loss=   0.0  
+  t= 28s  c1=   9.99  c2=   2.05  c3=   0.00 Mbit/s  rtt=   0.046  loss=   0.0  
+  t= 29s  c1=  10.01  c2=   2.07  c3=   0.00 Mbit/s  rtt=   0.034  loss=   0.0  
+  t= 30s  c1=   9.99  c2=   2.07  c3=   0.00 Mbit/s  rtt=   0.035  loss=   0.0  
+  t= 31s  c1=  10.01  c2=   2.05  c3=   0.00 Mbit/s  rtt=   0.034  loss=   0.0  
+  t= 32s  c1=   9.99  c2=   2.06  c3=   0.00 Mbit/s  rtt=   0.036  loss=   0.0  
+  t= 33s  c1=  10.01  c2=   2.07  c3=   0.00 Mbit/s  rtt=   0.035  loss=   0.0  
+  t= 34s  c1=  10.00  c2=   2.05  c3=   0.00 Mbit/s  rtt=   0.038  loss=   0.0  
+  t= 35s  c1=   9.99  c2=   2.07  c3=   0.00 Mbit/s  rtt=    0.04  loss=   0.0  
+  t= 36s  c1=  10.00  c2=   2.07  c3=   0.00 Mbit/s  rtt=   0.037  loss=   0.0  
+  t= 37s  c1=  10.01  c2=   2.05  c3=   0.00 Mbit/s  rtt=   0.035  loss=   0.0  
+  t= 38s  c1=  10.00  c2=   2.07  c3=   0.00 Mbit/s  rtt=   0.041  loss=   0.0  
+  t= 39s  c1=   9.99  c2=   2.07  c3=   0.00 Mbit/s  rtt=   0.039  loss=   0.0  
+  t= 40s  c1=  10.01  c2=   2.05  c3=   0.00 Mbit/s  rtt=   0.044  loss=   0.0  
+  t= 41s  c1=   9.99  c2=   2.07  c3=   0.00 Mbit/s  rtt=    0.04  loss=   0.0  
+  t= 42s  c1=  10.00  c2=   2.06  c3=   0.00 Mbit/s  rtt=   0.045  loss=   0.0  
+  t= 43s  c1=   9.99  c2=   2.05  c3=   0.00 Mbit/s  rtt=   0.052  loss=   0.0  
+  t= 44s  c1=  10.01  c2=   2.07  c3=   0.00 Mbit/s  rtt=   0.037  loss=   0.0  
+  t= 45s  c1=   9.99  c2=   2.05  c3=   0.00 Mbit/s  rtt=    0.04  loss=   0.0  call-c2 stop
+  t= 46s  c1=  10.06  c2=   0.08  c3=   0.00 Mbit/s  rtt=   0.096  loss=   0.0  
+  t= 47s  c1=   9.98  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.106  loss=     -  
+  t= 48s  c1=  10.02  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.084  loss=     -  
+  t= 49s  c1=  10.01  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.096  loss=     -  
+  t= 50s  c1=   9.98  c2=   0.00  c3=   0.00 Mbit/s  rtt=    0.09  loss=     -  
+  t= 51s  c1=  10.02  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.099  loss=     -  
+  t= 52s  c1=   9.98  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.094  loss=     -  
+  t= 53s  c1=  10.03  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.114  loss=     -  
+  t= 54s  c1=   9.98  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.101  loss=     -  
+  t= 55s  c1=   9.99  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.104  loss=     -  bulk-c1 stop
+  t= 56s  c1=   0.49  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.155  loss=     -  
+  t= 57s  c1=   0.00  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.131  loss=     -  
+  t= 58s  c1=   0.00  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.122  loss=     -  
+  t= 59s  c1=   0.00  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.123  loss=     -  
+  t= 60s  c1=   0.00  c2=   0.00  c3=   0.00 Mbit/s  rtt=   0.124  loss=     -  ping-c2 stop
+[run] wrote /home/muhammad-sheheryar/Downloads/M1/docs/sample_run/managed.csv
+[run] summary: {
+  "scenario": "managed",
+  "mode": "managed",
+  "seconds": 60,
+  "c1_bulk_avg_mbps": 9.993,
+  "c2_bulk_avg_mbps": null,
+  "c3_bulk_avg_mbps": null,
+  "call_avg_mbps": 1.998,
+  "call_jitter_avg_ms": 0.032,
+  "call_loss_avg_pct": 0.0,
+  "rtt_source": "every ping reply",
+  "rtt_idle_avg_ms": 0.134,
+  "rtt_loaded_avg_ms": 0.062,
+  "rtt_loaded_p95_ms": 0.13,
+  "ping_sent": 295,
+  "ping_received": 295,
+  "ping_loss_pct": 0.0,
+  "warnings": []
+}

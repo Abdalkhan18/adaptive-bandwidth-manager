@@ -1,0 +1,11 @@
+2026-11-25 22:45:57.744  NORMAL            controller started: mode reset to NORMAL, bulk ceil 12 Mbps (lend to 20 after 3 idle cycles, realtime active above 0.2 Mbps)
+2026-11-25 22:45:57.745                    manager running, press Ctrl+C to stop
+2026-11-25 22:46:03.746  NORMAL -> LENT    realtime idle 3 cycles: bulk ceil 12 -> 20 Mbps
+2026-11-25 22:46:11.746  LENT -> NORMAL    realtime active (2.00 Mbps): bulk ceil 20 -> 12 Mbps
+2026-11-25 22:46:21.754  NORMAL            policy reloaded: mode reset to NORMAL, bulk ceil 10 Mbps (lend to 20 after 3 idle cycles, realtime active above 0.2 Mbps)
+2026-11-25 22:46:29.747  NORMAL -> LENT    realtime idle 3 cycles: bulk ceil 10 -> 20 Mbps
+2026-11-25 22:46:37.747  LENT -> NORMAL    realtime active (2.00 Mbps): bulk ceil 20 -> 10 Mbps
+2026-11-25 22:46:51.748  NORMAL -> LENT    realtime idle 3 cycles: bulk ceil 10 -> 20 Mbps
+2026-11-25 22:46:54.430                    Ctrl+C received, shutting down
+2026-11-25 22:46:54.430                    M4 nft cleanup done
+2026-11-25 22:46:54.430                    M3 tc cleanup done

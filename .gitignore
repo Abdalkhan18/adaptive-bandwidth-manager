@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+venv/
+.venv/
+results/
+decisions.log
+.DS_Store
