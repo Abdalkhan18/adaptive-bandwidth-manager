@@ -10,6 +10,22 @@ On a shared link, one big download can eat all the bandwidth and make video call
 4. Every 2 s it **adapts**: spare bandwidth is lent to downloads and taken back when a call starts.
 5. A web dashboard shows all of this live.
 
+## ▶ Presenting it
+
+- **Live demo console** (on the Ubuntu lab laptop): `sudo ./start_demo.sh`, then open **http://localhost:8080**. One page drives the whole demo: buttons for every step, live charts, a speaking script per member, and a tab for each module.
+- **Online simulation** (any computer, nothing to install): **https://abdalkhan18.github.io/adaptive-bandwidth-manager/**. The same console, running a labelled model of the system; its Results tab shows real recorded runs.
+- **The full walkthrough:** [PRESENTING.md](PRESENTING.md) has the setup, the 8-minute run sheet (who clicks what, what to say), the numbers to quote, the backup plan, and likely questions.
+
+## Results (recorded with the real code, [details](docs/recorded_run/README.md))
+
+| | Without manager (S1) | With manager (S2) |
+|---|---|---|
+| Ping delay during a download | 11.5 ms | **0.06 ms** |
+| Call jitter | 0.97 ms | **0.03 ms** |
+| c1 download | 18.8 Mbit/s (takes everything) | 9.97 Mbit/s (its 10 Mbit limit) |
+
+S3: three downloads split 6.63 / 6.64 / 6.63 Mbit/s. S4: bandwidth is taken back **1.1 s** after a call starts and lent again ~9 s after it ends. S5 (static 12 / static 20 / adaptive): bulk 12.0 / 19.1 / 16.4 Mbit/s, with the call clean in all three.
+
 ## Architecture
 
 ```
@@ -38,6 +54,7 @@ Packet path: server -> gateway -> nftables marks the packet `0xcnn` (class *c*, 
 | M3 | tc enforcer | `enforcer/` | [README](docs/README_M3.md) · [report](docs/report_ch_m3_enforcer.md) · [demo](docs/M3_presentation.md) |
 | M4 | Classifier and usage monitor | `classify/nft.py`, `classify/monitor/usage.py` | |
 | M5 | Adaptive controller and integration | `main.py`, `shared_state.py`, `controller/` | [README](docs/README_M5.md) · [integration](docs/INTEGRATION.md) · [report](docs/report_ch_m5_controller.md) · [intro chapter](docs/report_ch1_introduction_architecture.md) · [demo](docs/presentation_script.md) |
+| all | Demo console | `presenter/`, `start_demo.sh` | [PRESENTING.md](PRESENTING.md) |
 
 ## Repo layout
 
@@ -51,8 +68,10 @@ bwmanager/
   controller/  adaptive.py decision_log.py                    (M5)
   mocks/       fake M2/M3/M4 for running M5 without root      (M5)
   testbed/     setup_ns.sh teardown.sh traffic.py run_scenario.py graphs.py policies/   (M1)
+  presenter/   app.py (demo console backend) + static/ (the page, works offline)
+  start_demo.sh  one command: install, build the lab, start the console
   tests/       one test file per module, all run together
-  docs/        READMEs, report chapters, presentation scripts
+  docs/        READMEs, report chapters, presentation scripts, recorded_run/
 ```
 
 ## Setup (Ubuntu 24.04 or an Ubuntu VM; WSL2 often lacks the tc modules)
@@ -65,7 +84,13 @@ python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
 ## Run
 
 ```bash
-./venv/bin/python -m unittest discover -s tests -t .        # all modules' tests, no root needed
+sudo ./start_demo.sh                                         # easiest: everything + the console on :8080
+```
+
+Or step by step:
+
+```bash
+./venv/bin/python -m unittest discover -s tests -t .        # all 105 tests, no root needed
 sudo ./testbed/setup_ns.sh                                   # build the lab (M1)
 sudo ip netns exec gw ./venv/bin/python main.py              # run the manager, from the repo root
 # dashboard: http://172.16.0.2:5000 from the host browser
@@ -103,6 +128,7 @@ How the five modules were combined, without changing anyone's code:
 - **M4's folder.** `nft.py` imports `from classify.monitor import usage`, so `usage.py` sits in `classify/monitor/`, which also matches the guide's layout. With that, `main.py` finds M4, and M5's five tests against M4's real code run (they were skipped before).
 - **Package files.** `enforcer/`, `classify/` and `classify/monitor/` got empty `__init__.py` files so Python can import them.
 - **Numbering check.** `tests/test_tc.py` checks that M3's tc filter marks are exactly the marks M2's validator and M4's `nft.py` compute (`0x101` ... `0x203`).
-- **Whole suite.** 91 tests pass together: M1 25, M5 39 (including the real-M4 tests), M3 26 + 1 real-kernel test that runs as root in the lab VM.
+- **Whole suite.** 105 tests pass together: M1 25, M5 39 (including the real-M4 tests), M3 31 (one builds the real tree when run as root), and presenter 10.
+- **Run end to end for real.** The full system ran in a namespace lab with real iperf3 traffic: M1's runner recorded every scenario (`docs/recorded_run/`), and the console was driven through the whole demo in a browser. That kernel lacked the `fq_codel` and `fw` tc modules, so M3 fell back automatically (see [README_M3](docs/README_M3.md)). On Ubuntu 24.04 the real modules are used.
 - **Known limits** (for the report): per-client limits apply per class; only downloads are shaped; with 10 or more classes M4 writes the class digit of a mark in decimal while M2/M3 use hex (fine for our 2 classes).
-- **Still to do in the lab VM:** the S1-S7 runs, the "fill in" tables in each report chapter, the S5 result sentence in M5's script, and a backup video of a good demo run.
+- **Still to do on the presentation laptop:** re-run the scenarios there (Results tab or `run_scenario.py`) so the report uses that machine's numbers, put the S5 sentence into M5's script ("adaptive got 16.4 of static-20's 19.1 Mbit/s while keeping 8 Mbit of headroom during calls"), and record a backup video.

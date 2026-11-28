@@ -1,0 +1,19 @@
+{
+  "scenario": "baseline",
+  "mode": "baseline",
+  "seconds": 60,
+  "c1_bulk_avg_mbps": 18.76,
+  "c2_bulk_avg_mbps": null,
+  "c3_bulk_avg_mbps": null,
+  "call_avg_mbps": 1.997,
+  "call_jitter_avg_ms": 0.965,
+  "call_loss_avg_pct": 0.0,
+  "rtt_source": "every ping reply",
+  "rtt_idle_avg_ms": 0.063,
+  "rtt_loaded_avg_ms": 11.537,
+  "rtt_loaded_p95_ms": 13.6,
+  "ping_sent": 295,
+  "ping_received": 295,
+  "ping_loss_pct": 0.0,
+  "warnings": []
+}

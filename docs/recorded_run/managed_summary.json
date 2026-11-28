@@ -1,0 +1,23 @@
+{
+  "scenario": "managed",
+  "mode": "managed",
+  "seconds": 60,
+  "c1_bulk_avg_mbps": 9.973,
+  "c2_bulk_avg_mbps": null,
+  "c3_bulk_avg_mbps": null,
+  "call_avg_mbps": 1.998,
+  "call_jitter_avg_ms": 0.032,
+  "call_loss_avg_pct": 0.0,
+  "rtt_source": "every ping reply",
+  "rtt_idle_avg_ms": 0.072,
+  "rtt_loaded_avg_ms": 0.06,
+  "rtt_loaded_p95_ms": 0.075,
+  "ping_sent": 295,
+  "ping_received": 295,
+  "ping_loss_pct": 0.0,
+  "warnings": [],
+  "ctrl_mode_at_start": "LENT",
+  "ctrl_mode_changes": 2,
+  "restore_s": 2.244,
+  "lend_after_call_s": 8.246
+}

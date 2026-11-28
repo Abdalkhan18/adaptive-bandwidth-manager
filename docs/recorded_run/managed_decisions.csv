@@ -1,0 +1,3 @@
+time_s,from,to,msg
+17.244,LENT,NORMAL,realtime active (1.13 Mbps): bulk ceil 20.0 -> 12.0 Mbps
+53.246,NORMAL,LENT,realtime idle 3 cycles: bulk ceil 12.0 -> 20.0 Mbps
