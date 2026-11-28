@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adaptive Bandwidth Manager</title>
+<meta name="description" content="Live demo console: HTB + fq_codel traffic manager with an adaptive controller">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563eb'/%3E%3Cpath d='M7 22h4V14H7zm7 0h4V9h-4zm7 0h4v-5h-4z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M7 22h4V14H7zm7 0h4V9h-4zm7 0h4v-5h-4z"/></svg></div>
+    <div>
+      <h1>Adaptive Bandwidth Manager</h1>
+      <p class="sub">CN Lab · Linux tc (HTB + fq_codel) · nftables · Python</p>
+    </div>
+  </div>
+  <div class="pills">
+    <span class="pill" id="pill-lab" title="M1 namespace lab"><i></i>Lab</span>
+    <span class="pill" id="pill-link" title="What is shaping v-lan-gw"><i></i>Link: —</span>
+    <span class="pill" id="pill-mgr" title="M5 main.py"><i></i>Manager</span>
+    <span class="mode" id="mode" title="M5 controller mode">—</span>
+    <button class="icon-btn" id="theme" title="Toggle light/dark" aria-label="Toggle theme"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20V2z"/><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+  </div>
+</header>
+
+<div class="banner sim" id="sim-banner" hidden>
+  <b>SIMULATION MODE</b> — numbers come from a model of the system running in your browser, not from real traffic.
+  Use the real console on the lab machine (<code>sudo ./venv/bin/python presenter/app.py</code>) for live measurements.
+  The <b>Results</b> tab shows real recorded runs.
+</div>
+<div class="banner err" id="policy-banner" hidden></div>
+<div class="banner warn" id="root-banner" hidden>
+  The console is not running as root, so the buttons cannot change the network.
+  Restart it with <code>sudo ./venv/bin/python presenter/app.py</code>, or open <a href="?sim=1">the simulation</a>.
+</div>
+
+<main class="layout">
+  <!-- ======================= demo script ======================= -->
+  <aside class="script card" aria-label="Demo script">
+    <div class="script-head">
+      <h2>Demo script <span class="muted">≈ 8 min</span></h2>
+      <div class="stepnav">
+        <button class="btn ghost sm" id="prev" title="Previous step (←)">←</button>
+        <span id="step-count">1 / 7</span>
+        <button class="btn ghost sm" id="next" title="Next step (→)">→</button>
+      </div>
+    </div>
+    <ol class="steps" id="steps"></ol>
+  </aside>
+
+  <!-- ======================= live view ======================= -->
+  <section class="main">
+    <div class="kpis" id="kpis">
+      <div class="kpi"><span class="k-label">c1 download</span><span class="k-val" id="k-c1">–</span><span class="k-unit">Mbit/s</span></div>
+      <div class="kpi"><span class="k-label">c2</span><span class="k-val" id="k-c2">–</span><span class="k-unit">Mbit/s</span></div>
+      <div class="kpi"><span class="k-label">c3 download</span><span class="k-val" id="k-c3">–</span><span class="k-unit">Mbit/s</span></div>
+      <div class="kpi"><span class="k-label">bulk ceiling</span><span class="k-val" id="k-ceil">–</span><span class="k-unit">Mbit/s</span></div>
+      <div class="kpi q"><span class="k-label">call jitter</span><span class="k-val" id="k-jit">–</span><span class="k-unit">ms</span></div>
+      <div class="kpi q"><span class="k-label">call loss</span><span class="k-val" id="k-loss">–</span><span class="k-unit">%</span></div>
+      <div class="kpi q"><span class="k-label">ping RTT (c2)</span><span class="k-val" id="k-rtt">–</span><span class="k-unit">ms</span></div>
+    </div>
+
+    <div class="charts">
+      <div class="card chart-card">
+        <div class="card-head"><h3>Throughput per client</h3><span class="muted">last 2 min · dashed = bulk ceiling</span></div>
+        <div class="chart-box"><canvas id="chart-tput"></canvas></div>
+      </div>
+      <div class="card chart-card">
+        <div class="card-head"><h3>Call quality</h3><span class="muted">jitter & ping RTT (log scale) · bars = loss</span></div>
+        <div class="chart-box"><canvas id="chart-q"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <div class="ctl-group">
+        <h4>Lab <span class="muted">M1</span></h4>
+        <button class="btn" data-act="lab_setup">Build lab</button>
+        <button class="btn ghost" data-act="lab_teardown">Tear down</button>
+      </div>
+      <div class="ctl-group">
+        <h4>Link</h4>
+        <button class="btn warn" data-act="baseline_on">Baseline on</button>
+        <button class="btn ghost" data-act="baseline_off">Baseline off</button>
+      </div>
+      <div class="ctl-group">
+        <h4>Manager <span class="muted">M2–M5</span></h4>
+        <button class="btn ok" data-act="manager_start">Start manager</button>
+        <button class="btn ghost" data-act="manager_stop">Stop</button>
+      </div>
+      <div class="ctl-group traffic">
+        <h4>Traffic <span class="muted">iperf3 / ping</span></h4>
+        <button class="btn tgl" data-flow="bulk:c1:120">⬇ Download c1</button>
+        <button class="btn tgl" data-flow="bulk:c3:120">⬇ Download c3</button>
+        <button class="btn tgl" data-flow="bulk:c2:120">⬇ Download c2</button>
+        <button class="btn tgl call" data-flow="call:c2:120">☎ Call c2</button>
+        <button class="btn tgl" data-flow="ping:c2:300">◎ Ping c2</button>
+        <button class="btn ghost" data-act="traffic_stop_all">Stop all</button>
+      </div>
+    </div>
+
+    <div class="card tabs-card">
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="tc" class="active">M3 · tc tree</button>
+        <button role="tab" data-tab="nft">M4 · nft marks</button>
+        <button role="tab" data-tab="log">M5 · decisions</button>
+        <button role="tab" data-tab="policy">M2 · policy.yaml</button>
+        <button role="tab" data-tab="dash">M2 · dashboard</button>
+        <button role="tab" data-tab="results">M1 · results</button>
+      </div>
+      <div class="tab-body">
+        <pre class="term" id="tab-tc"></pre>
+        <pre class="term" id="tab-nft" hidden></pre>
+        <pre class="term" id="tab-log" hidden></pre>
+        <div id="tab-policy" hidden>
+          <div class="policy-tools">
+            <button class="btn ok sm" id="pol-save">Save (hot reload)</button>
+            <button class="btn ghost sm" id="pol-ex1" title="S6">Example: normal_max 12 → 10</button>
+            <button class="btn ghost sm" id="pol-ex2" title="S7">Example: break the YAML</button>
+            <button class="btn ghost sm" id="pol-reset">Restore default</button>
+            <span class="muted" id="pol-msg"></span>
+          </div>
+          <textarea id="pol-text" spellcheck="false" aria-label="policy.yaml"></textarea>
+        </div>
+        <div id="tab-dash" hidden>
+          <p class="muted">M2's own dashboard runs inside the gateway at <a id="dash-link" target="_blank" rel="noopener">172.16.0.2:5000</a> while the manager is on.</p>
+          <iframe id="dash-frame" title="M2 dashboard"></iframe>
+        </div>
+        <div id="tab-results" hidden>
+          <div class="policy-tools">
+            <select id="scn">
+              <option value="baseline">S1 baseline (60 s)</option>
+              <option value="managed">S2 managed (60 s)</option>
+              <option value="three_clients">S3 three clients (40 s)</option>
+              <option value="adaptive" selected>S4 adaptive (90 s)</option>
+            </select>
+            <button class="btn sm" id="scn-run">Run scenario</button>
+            <span class="muted" id="scn-msg"></span>
+          </div>
+          <pre class="term small" id="scn-tail" hidden></pre>
+          <div id="res-table"></div>
+          <div class="gallery" id="res-gallery"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="vendor/chart.umd.min.js"></script>
+<script src="vendor/js-yaml.min.js"></script>
+<script src="recorded/index.js"></script>
+<script src="sim.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
