@@ -1,0 +1,108 @@
+# Adaptive Bandwidth Manager
+
+CN Lab project · 5 members · Linux `tc` + nftables + Python
+
+On a shared link, one big download can eat all the bandwidth and make video calls stutter. This is a traffic manager for a Linux gateway:
+
+1. An admin writes rules in `policy.yaml` (calls first, downloads get the rest, each student max 10 Mbps).
+2. The program **measures** who is using how much (nftables counters).
+3. It tells Linux `tc` how to **share** the link (HTB + fq_codel).
+4. Every 2 s it **adapts**: spare bandwidth is lent to downloads and taken back when a call starts.
+5. A web dashboard shows all of this live.
+
+## Architecture
+
+```
+policy.yaml
+   | M2 loads, validates, hot-reloads
+   v
+policy dict ----------+------------------+------------------+
+                      v                  v                  v
+              M3 tc enforcer     M4 classifier       M5 controller
+              (HTB + fq_codel)   (nft packet marks)  (every 2 s)
+                      ^                  |                  |
+                      |          M4 usage monitor --> shared_state --> M2 dashboard + CLI
+                      +----------- update_class() <---------+
+
+M1: test bed (namespaces), traffic generators, scenario runner, graphs.
+```
+
+Packet path: server -> gateway -> nftables marks the packet `0xcnn` (class *c*, client *nn*) -> leaves through `v-lan-gw` -> a tc `fw` filter puts it in leaf `1:cnn` -> HTB shapes it, fq_codel keeps the leaf's queue short.
+
+## Who did what
+
+| # | Module | Code | Docs |
+|---|---|---|---|
+| M1 | Test bed and evaluation | `testbed/` | [README](docs/README_M1.md) · [report](docs/M1_report_chapter.md) · [demo](docs/M1_presentation.md) |
+| M2 | Policy engine and dashboard | `policy/`, `dashboard/` | (in code docstrings) |
+| M3 | tc enforcer | `enforcer/` | [README](docs/README_M3.md) · [report](docs/report_ch_m3_enforcer.md) · [demo](docs/M3_presentation.md) |
+| M4 | Classifier and usage monitor | `classify/nft.py`, `classify/monitor/usage.py` | |
+| M5 | Adaptive controller and integration | `main.py`, `shared_state.py`, `controller/` | [README](docs/README_M5.md) · [integration](docs/INTEGRATION.md) · [report](docs/report_ch_m5_controller.md) · [intro chapter](docs/report_ch1_introduction_architecture.md) · [demo](docs/presentation_script.md) |
+
+## Repo layout
+
+```
+bwmanager/
+  policy.yaml  main.py  shared_state.py                       (M5)
+  policy/      loader.py validator.py watcher.py              (M2)
+  dashboard/   app.py cli.py templates/                       (M2)
+  enforcer/    tc.py manual_tree.sh                           (M3)
+  classify/    nft.py  monitor/usage.py                       (M4)
+  controller/  adaptive.py decision_log.py                    (M5)
+  mocks/       fake M2/M3/M4 for running M5 without root      (M5)
+  testbed/     setup_ns.sh teardown.sh traffic.py run_scenario.py graphs.py policies/   (M1)
+  tests/       one test file per module, all run together
+  docs/        READMEs, report chapters, presentation scripts
+```
+
+## Setup (Ubuntu 24.04 or an Ubuntu VM; WSL2 often lacks the tc modules)
+
+```bash
+sudo apt install -y iproute2 nftables iperf3 ethtool python3-venv
+python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
+```
+
+## Run
+
+```bash
+./venv/bin/python -m unittest discover -s tests -t .        # all modules' tests, no root needed
+sudo ./testbed/setup_ns.sh                                   # build the lab (M1)
+sudo ip netns exec gw ./venv/bin/python main.py              # run the manager, from the repo root
+# dashboard: http://172.16.0.2:5000 from the host browser
+sudo ./testbed/run_scenario.py adaptive                      # measured scenario, in another terminal
+sudo ./testbed/teardown.sh                                   # remove the lab
+```
+
+Without root or a lab, `python3 main.py --mock` runs the controller and dashboard on simulated traffic.
+
+## Demo (about 8 minutes, Team Guide section 8)
+
+1. **M1:** show the lab and run the baseline. The call stutters.
+2. **M2:** show the YAML and the dashboard.
+3. **M3:** show the tree with `tc -s class show dev v-lan-gw`.
+4. **M4:** show the marks and counters (`nft list ruleset`).
+5. **M5:** turn the manager on. The call is smooth. Stop the call: bulk is lent more. Start it again: bulk is restored.
+6. **M2:** edit the YAML live (hot reload).
+7. **M1:** show the before/after graph and sum up.
+
+## Cheat sheet (inside the gateway)
+
+```bash
+sudo ip netns exec gw tc -s class show dev v-lan-gw     # queues and byte counts
+sudo ip netns exec gw python3 -m enforcer.tc stats       # the same as a table
+sudo ip netns exec gw tc qdisc show dev v-lan-gw
+sudo ip netns exec gw nft list ruleset                   # marks and counters
+sudo ip netns exec gw tc qdisc del dev v-lan-gw root     # wipe tc
+sudo ip netns exec gw nft delete table ip shaper         # wipe nft
+```
+
+## Integration notes
+
+How the five modules were combined, without changing anyone's code:
+
+- **M4's folder.** `nft.py` imports `from classify.monitor import usage`, so `usage.py` sits in `classify/monitor/`, which also matches the guide's layout. With that, `main.py` finds M4, and M5's five tests against M4's real code run (they were skipped before).
+- **Package files.** `enforcer/`, `classify/` and `classify/monitor/` got empty `__init__.py` files so Python can import them.
+- **Numbering check.** `tests/test_tc.py` checks that M3's tc filter marks are exactly the marks M2's validator and M4's `nft.py` compute (`0x101` ... `0x203`).
+- **Whole suite.** 91 tests pass together: M1 25, M5 39 (including the real-M4 tests), M3 26 + 1 real-kernel test that runs as root in the lab VM.
+- **Known limits** (for the report): per-client limits apply per class; only downloads are shaped; with 10 or more classes M4 writes the class digit of a mark in decimal while M2/M3 use hex (fine for our 2 classes).
+- **Still to do in the lab VM:** the S1-S7 runs, the "fill in" tables in each report chapter, the S5 result sentence in M5's script, and a backup video of a good demo run.
