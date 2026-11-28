@@ -27,6 +27,9 @@ Public interface (Team Guide 4.4):
 
 Errors: every failed tc command raises TcError with tc's own stderr inside.
 
+Kernels without sch_fq_codel / cls_fw: apply_policy falls back automatically to
+pfifo leaves and nft-priority classification (see FEATURES below).
+
 By hand, inside the gateway namespace (from the repo root):
     sudo ip netns exec gw python3 -m enforcer.tc apply policy.yaml
     sudo ip netns exec gw python3 -m enforcer.tc show
@@ -53,6 +56,22 @@ class TcError(RuntimeError):
     """A tc command failed. The message contains the command and tc's stderr."""
 
 
+# Leaf qdisc and classifier. The Team Guide's choice is fq_codel + fw filters, and
+# that is what the lab VM (Ubuntu 24.04) uses. Some minimal kernels ship without
+# the sch_fq_codel or cls_fw modules; then apply_policy falls back:
+#   fq_codel -> pfifo     (short FIFO per leaf, no fairness inside the leaf)
+#   fw       -> nft-priority: M3's own nftables table 'ip m3_classify' copies the
+#               mark into skb->priority (mark 0x201 -> priority 1:201). HTB puts a
+#               packet whose priority names one of its leaves straight into that
+#               leaf, without any tc filter. Same marks, same leaves.
+# (u32 'match mark' was tried first and rejected: kernels built without
+# CONFIG_CLS_U32_MARK silently ignore the mark and send everything to one leaf.)
+# The fallback is printed and shown in get_tc_stats()['features'].
+FEATURES = {"leaf_qdisc": "fq_codel", "filter": "fw"}
+_FALLBACK = {"leaf_qdisc": "pfifo", "filter": "nft-priority"}
+NFT_TABLE = "m3_classify"
+
+
 # What apply_policy built, so update_class/get_tc_stats/cleanup know the tree.
 # Guarded by _lock because M5 calls update_class from the control loop while
 # the policy watcher thread may call apply_policy.
@@ -62,6 +81,8 @@ _state = {
     "classes": {},       # name -> {classid, rate_kbit, ceil_kbit, prio, leaves: {ip: leaf}}
     "default": None,     # {classid, rate_kbit, ceil_kbit, prio}
     "total_kbit": None,
+    "features": None,
+    "nft_pairs": [],
 }
 
 
@@ -132,12 +153,48 @@ def _class_numbers(policy):
     return numbers
 
 
-def plan_tree(policy):
+def _leaf_qdisc(features):
+    if features["leaf_qdisc"] == "fq_codel":
+        return ["fq_codel"]
+    return ["pfifo", "limit", "100"]          # short FIFO: no fairness inside the leaf
+
+
+def run_nft(text):
+    """Load an nftables script with `nft -f -`; raise TcError with nft's stderr."""
+    try:
+        result = subprocess.run(["nft", "-f", "-"], input=text, capture_output=True, text=True)
+    except FileNotFoundError:
+        raise TcError("the 'nft' command was not found (sudo apt install nftables)")
+    if result.returncode != 0:
+        raise TcError(f"nft failed: {(result.stderr or result.stdout).strip()}")
+
+
+def nft_classify_script(iface, pairs):
+    """nft script for the nft-priority fallback: one rule per (mark, leaf id)."""
+    lines = [f"add table ip {NFT_TABLE}", f"delete table ip {NFT_TABLE}",
+             f"add table ip {NFT_TABLE}",
+             f"add chain ip {NFT_TABLE} to_class "
+             "{ type filter hook postrouting priority 0; policy accept; }"]
+    for m, lid in pairs:
+        lines.append(f'add rule ip {NFT_TABLE} to_class oifname "{iface}" '
+                     f"meta mark {m} meta priority set {lid}")
+    return "\n".join(lines) + "\n"
+
+
+def _delete_nft_table():
+    try:
+        run_nft(f"add table ip {NFT_TABLE}\ndelete table ip {NFT_TABLE}\n")
+    except TcError:
+        pass                                   # nft missing or nothing there: fine
+
+
+def plan_tree(policy, features=None):
     """
     Work out the whole tree for a policy.
     Returns (commands, state): commands is a list of tc argument lists in the
     order they must run; state is what update_class/get_tc_stats need later.
     """
+    features = features or FEATURES
     iface = policy.get("interface", DEFAULT_INTERFACE)
     total = kbit(policy["total_mbps"])
     clients = policy["clients"]
@@ -153,7 +210,7 @@ def plan_tree(policy):
         ["class", "add", *dev, "parent", "1:", "classid", ROOT_CLASSID,
          "htb", "rate", rate_arg(total), "ceil", rate_arg(total)],
     ]
-    leaf_cmds, qdisc_cmds, filter_cmds = [], [], []
+    leaf_cmds, qdisc_cmds, filter_cmds, nft_pairs = [], [], [], []
     state_classes = {}
 
     for name, cfg in policy["classes"].items():
@@ -176,9 +233,13 @@ def plan_tree(policy):
             leaf_cmds.append(["class", "add", *dev, "parent", cid, "classid", lid,
                               "htb", "rate", rate_arg(leaf_rate), "ceil", rate_arg(leaf_ceil),
                               "prio", prio])
-            qdisc_cmds.append(["qdisc", "add", *dev, "parent", lid, "handle", handle, "fq_codel"])
-            filter_cmds.append(["filter", "add", *dev, "parent", "1:", "protocol", "ip",
-                                "prio", "1", "handle", m, "fw", "flowid", lid])
+            qdisc_cmds.append(["qdisc", "add", *dev, "parent", lid, "handle", handle,
+                               *_leaf_qdisc(features)])
+            if features["filter"] == "fw":
+                filter_cmds.append(["filter", "add", *dev, "parent", "1:", "protocol", "ip",
+                                    "prio", "1", "handle", m, "fw", "flowid", lid])
+            else:
+                nft_pairs.append((m, lid))
             leaves[client["ip"]] = {"classid": lid, "mark": m, "rate_kbit": leaf_rate,
                                     "ceil_kbit": leaf_ceil, "prio": prio}
 
@@ -190,7 +251,8 @@ def plan_tree(policy):
                  "prio", default_prio])
     cmds += leaf_cmds
     cmds += qdisc_cmds
-    cmds.append(["qdisc", "add", *dev, "parent", DEFAULT_CLASSID, "handle", "f0:", "fq_codel"])
+    cmds.append(["qdisc", "add", *dev, "parent", DEFAULT_CLASSID, "handle", "f0:",
+                 *_leaf_qdisc(features)])
     cmds += filter_cmds
 
     state = {
@@ -199,6 +261,8 @@ def plan_tree(policy):
         "default": {"classid": DEFAULT_CLASSID, "rate_kbit": DEFAULT_RATE_KBIT,
                     "ceil_kbit": total, "prio": default_prio},
         "total_kbit": total,
+        "features": dict(features),
+        "nft_pairs": nft_pairs,
     }
     return cmds, state
 
@@ -228,28 +292,52 @@ def apply_policy(policy):
     which M5 relies on (it resets its mode to NORMAL after every apply).
     If any command fails, the half-built tree is removed and TcError is raised.
     """
+    with _lock:
+        try:
+            return _apply(policy)
+        except TcError as err:
+            msg = str(err)
+            changed = []
+            if "qdisc kind is unknown" in msg and FEATURES["leaf_qdisc"] != _FALLBACK["leaf_qdisc"]:
+                FEATURES["leaf_qdisc"] = _FALLBACK["leaf_qdisc"]
+                changed.append("fq_codel -> pfifo")
+            elif "classifier not found" in msg and FEATURES["filter"] != _FALLBACK["filter"]:
+                FEATURES["filter"] = _FALLBACK["filter"]
+                changed.append("fw -> nft-priority (table ip m3_classify)")
+            if not changed:
+                raise
+            print(f"[M3] kernel lacks a tc module ({msg.split('failed: ')[-1]}); "
+                  f"falling back: {', '.join(changed)}")
+            return apply_policy(policy)          # may fall back once more for the other one
+
+
+def _apply(policy):
+    """One build attempt with the current FEATURES (caller holds _lock)."""
     cmds, new_state = plan_tree(policy)
     iface = new_state["interface"]
-    with _lock:
-        # The interface may have changed in a reloaded policy: clean the old one too.
-        old_iface = _state["interface"]
-        if old_iface and old_iface != iface:
-            try:
-                _delete_root(old_iface)
-            except TcError:
-                pass
-        _delete_root(iface)
+    # The interface may have changed in a reloaded policy: clean the old one too.
+    old_iface = _state["interface"]
+    if old_iface and old_iface != iface:
         try:
-            for args in cmds:
-                run_tc(args)
+            _delete_root(old_iface)
         except TcError:
-            try:
-                _delete_root(iface)          # never leave a half-built tree behind
-            except TcError:
-                pass
-            _reset_state()
-            raise
-        _state.update(new_state)
+            pass
+    _delete_root(iface)
+    try:
+        for args in cmds:
+            run_tc(args)
+        if new_state["nft_pairs"]:
+            run_nft(nft_classify_script(iface, new_state["nft_pairs"]))
+        else:
+            _delete_nft_table()                  # left over from an earlier fallback run
+    except TcError:
+        try:
+            _delete_root(iface)          # never leave a half-built tree behind
+        except TcError:
+            pass
+        _reset_state()
+        raise
+    _state.update(new_state)
     return True
 
 
@@ -298,13 +386,17 @@ def cleanup():
     """Delete the root qdisc (and with it the whole tree). Safe to call repeatedly."""
     with _lock:
         iface = _state["interface"] or DEFAULT_INTERFACE
+        uses_nft = (_state.get("features") or FEATURES)["filter"] == "nft-priority"
         _delete_root(iface)
+        if uses_nft or _state["interface"] is None:
+            _delete_nft_table()
         _reset_state()
     return True
 
 
 def _reset_state():
-    _state.update({"interface": None, "classes": {}, "default": None, "total_kbit": None})
+    _state.update({"interface": None, "classes": {}, "default": None, "total_kbit": None,
+                   "features": None, "nft_pairs": []})
 
 
 def current_ceilings():
@@ -424,7 +516,21 @@ def get_tc_stats():
         result[name]["clients"] = {ip: pick(lid) for ip, lid in leaves.items()}
     result["default"] = pick(DEFAULT_CLASSID)
     result["total"] = pick(ROOT_CLASSID)
+    result["features"] = detect_features(iface)
     return result
+
+
+def detect_features(iface):
+    """Which leaf qdisc and classifier the live tree on `iface` really uses."""
+    try:
+        qdiscs = run_tc(["qdisc", "show", "dev", iface])
+        filters = run_tc(["filter", "show", "dev", iface])
+    except TcError:
+        return dict(_state.get("features") or FEATURES)
+    if not qdiscs and not filters:                   # e.g. a fake tc in tests
+        return dict(_state.get("features") or FEATURES)
+    return {"leaf_qdisc": "fq_codel" if "fq_codel" in qdiscs else "pfifo",
+            "filter": "fw" if " fw " in filters or "fw chain" in filters else "nft-priority"}
 
 
 # --------------------------------------------------------------------------
@@ -444,6 +550,9 @@ def _load(path):
 def _print_stats(stats):
     print(f"{'class':<22}{'classid':<9}{'rate':>8}{'ceil':>8}{'MB sent':>10}{'drops':>8}")
     for name, s in stats.items():
+        if name == "features":
+            print(f"(leaf qdisc: {s['leaf_qdisc']}, filter: {s['filter']})")
+            continue
         def row(label, e):
             rate = f"{e['rate_mbps']:.1f}" if e.get("rate_mbps") is not None else "-"
             ceil = f"{e['ceil_mbps']:.1f}" if e.get("ceil_mbps") is not None else "-"

@@ -55,7 +55,7 @@ Hand over: "M4 will show how those marks get onto the packets."
 - `apply_policy` deletes the old tree first; if any command fails, it removes the half tree and reports tc's own error
 - `update_class` = `tc class change`: the live connection keeps flowing
 - `cleanup` can run any number of times; Ctrl+C leaves the interface as it was
-- 26 tests without root + 1 real-kernel test; tc quirks we found and handled: JSON output missing on Ubuntu 24.04, prio only works on leaves (range 0..7), "no qdisc" delete errors
+- 30 tests without root + 1 real-kernel test; verified with real traffic (a download lands in its own leaf and stops at 10 Mbit/s); tc quirks we found and handled: JSON output missing on Ubuntu 24.04, prio only works on leaves (range 0..7), "no qdisc" delete errors
 
 ---
 

@@ -10,7 +10,7 @@ enforcer/
   tc.py              the enforcer: apply_policy, update_class, get_tc_stats, cleanup (+ a small CLI)
   manual_tree.sh     the same tree typed out by hand (proof + demo fallback)
 tests/
-  test_tc.py         26 tests with a fake tc (no root) + 1 real-kernel test (root, lab VM)
+  test_tc.py         30 tests with a fake tc (no root) + 1 real-kernel test (root)
 docs/
   README_M3.md                 this file
   report_ch_m3_enforcer.md     report chapter: HTB and fq_codel, the tree, results
@@ -63,6 +63,19 @@ sudo python3 -m unittest tests.test_tc -v            # in the lab VM: also build
 
 The fake-tc tests check the exact commands against the Team Guide's tree, hex numbering, kbit units, the 100 kbit floor, ceil >= rate, prio clamping, rollback on failure, repeated apply/cleanup, both stats formats, and that our filter marks equal the marks M2's validator and M4's `nft.py` compute. One test drives M5's real `AdaptiveController` through our `update_class`.
 
+## Fallback for kernels without fq_codel / fw
+
+The guide's tree uses `fq_codel` leaves and `fw` filters, and that's what Ubuntu 24.04 uses. Some minimal kernels (cloud containers, for example) don't have those two modules. `apply_policy` then detects the missing module from tc's error, prints what it switches to, and rebuilds:
+
+| Missing | Fallback | Effect |
+|---|---|---|
+| `sch_fq_codel` | `pfifo limit 100` per leaf | same shaping; no flow fairness or CoDel inside a leaf |
+| `cls_fw` | **nft-priority**: M3's own table `ip m3_classify` sets `meta priority set 1:cnn` from mark `0xcnn` at postrouting | same leaves, same marks. HTB puts a packet whose priority names one of its leaves straight into that leaf, with no tc filter needed |
+
+`get_tc_stats()['features']` and `python3 -m enforcer.tc stats` show which one is active. `cleanup()` also removes the `m3_classify` table.
+
+**A lesson worth telling:** the first fallback tried was `u32 match mark`. tc accepted it, but the test kernel was built without `CONFIG_CLS_U32_MARK`, so the mark was silently ignored and every packet went to the first leaf. A real download landed in `1:101` (realtime) instead of `1:201`. Checking M4's nft counters showed M4's marks were right, so the filter was the problem. That's why every claim here is checked with real traffic, not just "tc accepted the command".
+
 ## tc quirks found while building this (none of them are in the guide)
 
 1. **`tc -j class show` prints text on Ubuntu 24.04.** iproute2 6.1 ignores `-j` for HTB classes. `get_tc_stats()` uses the JSON when there is any and otherwise parses the text.
@@ -71,6 +84,7 @@ The fake-tc tests check the exact commands against the Team Guide's tree, hex nu
 4. **HTB prio only goes from 0 to 7.** A policy priority above 7 is clamped to 7, and the default class gets the lowest one, capped at 7.
 5. **"quantum of class ... is big" warnings** appear on stderr with exit code 0 at 20 Mbit. They're harmless and ignored; only a non-zero exit code is an error.
 6. **`Mbps` is not a tc unit** (tc reads `mbps` as megaBYTES per second). All rates are written as whole `kbit`, e.g. 2/3 Mbit becomes `667kbit`.
+7. **The first build after a module error must start clean.** A failed command leaves a half tree, so `apply_policy` deletes it before retrying or raising.
 
 ## Limits (say these in the report)
 

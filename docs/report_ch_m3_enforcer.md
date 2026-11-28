@@ -87,13 +87,24 @@ tc class change dev v-lan-gw parent 1:1 classid 1:20 htb rate 2000kbit ceil 2000
 
 `tc class change` alters a class in place. Queued packets stay and TCP connections continue; only the shaping parameters change. tc rejects the change unless parent, classid and prio are repeated, so M3 remembers them from `apply_policy`. If the class's guaranteed rate changes, the leaf rates are adjusted too. A lock protects the stored tree, because M5's control loop and M2's policy watcher run in different threads.
 
-### 3.4 Statistics and cleanup
+### 3.4 Fallback for minimal kernels
+
+Some kernels ship without the `sch_fq_codel` or `cls_fw` modules. M3 recognises tc's error ("qdisc kind is unknown", "classifier not found"), switches to a fallback, and rebuilds the tree:
+
+- leaves use `pfifo` instead of `fq_codel`
+- classification uses M3's own nftables table, which copies the mark into the packet's priority field (`meta mark 0x201 meta priority set 1:201`). HTB sends a packet whose priority names one of its leaves straight into that leaf, with no tc filter.
+
+The marks and leaves stay the same, so M4 and M5 don't notice any difference. The active mode is reported in `get_tc_stats()`.
+
+A first attempt used `u32 match mark` filters. tc accepted them, but on a kernel built without `CONFIG_CLS_U32_MARK` the mark was ignored and a real download was counted in the realtime leaf `1:101`. M4's nft counters showed the mark itself was right, so we replaced that approach. The lesson: a configuration is only correct once real traffic proves it.
+
+### 3.5 Statistics and cleanup
 
 `get_tc_stats` reads `tc -s class show` and returns bytes, packets, drops and overlimits for every class, leaf, the default class and the total link. On Ubuntu 24.04 (iproute2 6.1), `tc -j class show` ignores the JSON flag for HTB and prints text. The guide expected JSON, so M3 parses JSON when it gets it and the text format otherwise. `cleanup` deletes the root qdisc. "Nothing to delete" counts as success, so Ctrl+C after a failed start, or a second cleanup, doesn't produce an error.
 
 ## 4. Testing
 
-**Unit tests (no root, 26 tests).** `run_tc` is replaced by a fake that records commands and can be told to fail. The tests check:
+**Unit tests (no root, 30 tests).** `run_tc` is replaced by a fake that records commands and can be told to fail. The tests check:
 
 - the commands for `policy.yaml` against the Team Guide's hand-written tree
 - hex IDs and `0x` marks, and agreement with M2's and M4's numbering
@@ -104,19 +115,21 @@ tc class change dev v-lan-gw parent 1:1 classid 1:20 htb rate 2000kbit ceil 2000
 - the exact `tc class change` command, unknown class, ceil < rate, and tc refusing (the stored state is unchanged)
 - repeated cleanup, and real errors still raised
 - both statistics formats
+- the fallbacks: fq_codel → pfifo, fw → nft-priority, and no fallback for other errors
 - M5's real `AdaptiveController` driving our `update_class`: bulk goes 12 -> 20 after 3 idle cycles and back to 12 on the first active cycle
 
 **Real-kernel test (root).** In a throwaway namespace with a veth pair, the test builds the tree, checks it with `tc class show` and `tc filter show`, changes the bulk ceiling live, reads statistics, rebuilds, and runs cleanup twice. We also ran the HTB part of this against a real kernel while developing: the tree built, rebuilt over itself, lent and restored the bulk ceiling, `get_tc_stats` parsed the real 6.1 text output, and cleanup ran three times without error.
 
-**Lab checks (Team Guide).** *[Fill in with the lab VM results.]*
+**Lab checks (Team Guide).** We ran the whole system in M1's namespace lab with real iperf3 traffic, on a kernel without fq_codel/fw (so with the fallback). Recorded data is in `docs/recorded_run/`. Repeat these on the Ubuntu VM for the final report.
 
 | Check | Expected | Result |
 |---|---|---|
-| `tc -s class show` during an iperf3 download to c1 | bytes grow in `1:201` only | |
-| One download alone | stops at the client limit (~10 Mbit/s) | |
-| Two clients downloading | share evenly | |
-| `update_class('bulk', 2, 20)` during a download | rate changes, iperf3 doesn't stall | |
-| `cleanup` | `tc qdisc show` back to the original qdisc | |
+| `tc -s class show` during an iperf3 download to c1 | bytes grow in `1:201` only | ✓ 6.3 MB in `1:201`, `1:101` unchanged |
+| One download alone | stops at the client limit (~10 Mbit/s) | ✓ 9.97 Mbit/s (S2) |
+| Three clients downloading | share evenly | ✓ 6.63 / 6.64 / 6.63 Mbit/s (S3) |
+| `update_class('bulk', 2, 20)` during two downloads | rate changes, iperf3 doesn't stall | ✓ ~6 + 6 → ~10 + 10 Mbit/s with no interruption (S4) |
+| Call during a full download | call protected | ✓ jitter 0.03 ms, 0 % loss, vs 0.97 ms on the baseline |
+| `cleanup` (Ctrl+C / SIGTERM of `main.py`) | `tc qdisc show` back to the original qdisc | ✓ `qdisc noqueue 0: root` |
 
 ## 5. Limitations
 

@@ -63,13 +63,23 @@ class FakeTc:
         return self.stdout
 
 
+def _reset_features():
+    tc.FEATURES.update(leaf_qdisc="fq_codel", filter="fw")
+
+
 class FakeTcTest(unittest.TestCase):
     def setUp(self):
         tc._reset_state()
+        _reset_features()
+        self.addCleanup(_reset_features)
         self.fake = FakeTc()
         patcher = mock.patch.object(tc, "run_tc", self.fake)
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.nft_scripts = []
+        nft_patcher = mock.patch.object(tc, "run_nft", self.nft_scripts.append)
+        nft_patcher.start()
+        self.addCleanup(nft_patcher.stop)
         self.addCleanup(tc._reset_state)
 
     # ---- numbering (Team Guide 4.3) --------------------------------------
@@ -171,15 +181,52 @@ class FakeTcTest(unittest.TestCase):
         self.assertEqual(filters, m4)
 
     def test_failure_raises_with_stderr_and_cleans_up(self):
-        self.fake.fail_on = "fq_codel"
-        self.fake.fail_msg = "Error: Specified qdisc kind is unknown."
+        self.fake.fail_on = "parent 1:20 classid 1:202"
+        self.fake.fail_msg = "Error: Invalid argument."
         with self.assertRaises(tc.TcError) as ctx:
             tc.apply_policy(POLICY)
-        self.assertIn("qdisc kind is unknown", str(ctx.exception))
+        self.assertIn("Invalid argument", str(ctx.exception))
         self.assertEqual(self.fake.calls[-1], "qdisc del dev v-lan-gw root")   # half tree removed
         self.assertFalse(self.fake.has_tree)
         with self.assertRaises(tc.TcError):
             tc.update_class("bulk", 2, 20)                                     # state was reset
+
+    def test_fallback_when_fq_codel_missing(self):
+        self.fake.fail_on = "fq_codel"
+        self.fake.fail_msg = "Error: Specified qdisc kind is unknown."
+        with mock.patch("builtins.print"):
+            tc.apply_policy(POLICY)
+        self.assertIn("qdisc add dev v-lan-gw parent 1:201 handle 201: pfifo limit 100",
+                      self.fake.calls)
+        self.assertEqual(tc._state["features"]["leaf_qdisc"], "pfifo")
+        self.assertTrue(self.fake.has_tree)
+
+    def test_fallback_when_fw_missing(self):
+        self.fake.fail_on = " fw "
+        self.fake.fail_msg = "Error: TC classifier not found."
+        with mock.patch("builtins.print"):
+            tc.apply_policy(POLICY)
+        self.assertEqual(tc.FEATURES["filter"], "nft-priority")
+        last_build = max(i for i, c in enumerate(self.fake.calls) if "root handle 1: htb" in c)
+        self.assertFalse(any(" fw " in c for c in self.fake.calls[last_build:]))
+        script = self.nft_scripts[-1]
+        self.assertIn('add rule ip m3_classify to_class oifname "v-lan-gw" '
+                      "meta mark 0x102 meta priority set 1:102", script)
+        self.assertIn("hook postrouting", script)
+        self.assertEqual(script.count("meta priority set"), 6)
+        tc.cleanup()
+        self.assertIn("delete table ip m3_classify", self.nft_scripts[-1])
+
+    def test_fw_mode_removes_old_nft_table(self):
+        tc.apply_policy(POLICY)
+        self.assertIn("delete table ip m3_classify", self.nft_scripts[-1])
+
+    def test_no_fallback_for_other_errors(self):
+        self.fake.fail_on = "fq_codel"
+        self.fake.fail_msg = "Error: Exclusivity flag on, cannot modify."
+        with self.assertRaises(tc.TcError):
+            tc.apply_policy(POLICY)
+        self.assertEqual(tc.FEATURES["leaf_qdisc"], "fq_codel")
 
     def test_interface_change_cleans_old_interface(self):
         tc.apply_policy(POLICY)
@@ -279,7 +326,7 @@ class fq_codel 201:1d parent 201:
         self.assertEqual(stats["bulk"]["clients"]["10.0.0.2"]["bytes"], 4000000)
         self.assertEqual(stats["total"]["bytes"], 5000000)
         self.assertTrue(stats["realtime"].get("missing"))
-        self.assertIn("-j -s class show dev v-lan-gw", self.fake.calls[-1])
+        self.assertIn("-j -s class show dev v-lan-gw", self.fake.calls)
 
     def test_get_tc_stats_json(self):
         tc.apply_policy(POLICY)
@@ -334,7 +381,7 @@ class RealTcTest(unittest.TestCase):
         real_run = subprocess.run
 
         def in_ns(cmd, *a, **k):
-            if cmd and cmd[0] == "tc":
+            if cmd and cmd[0] in ("tc", "nft"):
                 cmd = ["ip", "netns", "exec", self.ns] + list(cmd)
             return real_run(cmd, *a, **k)
         patcher = mock.patch.object(tc.subprocess, "run", in_ns)
@@ -345,16 +392,9 @@ class RealTcTest(unittest.TestCase):
         return subprocess.run(["ip", "netns", "exec", self.ns] + args,
                               capture_output=True, text=True, check=True).stdout
 
-    def apply_or_skip(self):
-        try:
-            tc.apply_policy(POLICY)
-        except tc.TcError as err:
-            if "kind is unknown" in str(err) or "classifier not found" in str(err):
-                self.skipTest(f"kernel lacks fq_codel/fw modules: {err}")
-            raise
-
     def test_full_cycle(self):
-        self.apply_or_skip()
+        with mock.patch("builtins.print"):
+            tc.apply_policy(POLICY)              # uses fw + fq_codel, or the fallback
         classes = self.sh(["tc", "class", "show", "dev", "v-lan-gw"])
         # HTB hides prio on inner classes once they have children (prio only acts on
         # leaves), which is why every leaf repeats its class's prio.
@@ -362,7 +402,12 @@ class RealTcTest(unittest.TestCase):
         self.assertIn("class htb 1:201 parent 1:20 leaf 201: prio 3 rate 667Kbit", classes)
         self.assertIn("class htb 1:102 parent 1:10", classes)
         filters = self.sh(["tc", "filter", "show", "dev", "v-lan-gw"])
-        self.assertIn("handle 0x203 classid 1:203", filters)
+        if tc.FEATURES["filter"] == "fw":
+            self.assertIn("handle 0x203 classid 1:203", filters)
+        else:
+            table = subprocess.run(["ip", "netns", "exec", self.ns, "nft", "list", "table",
+                                    "ip", "m3_classify"], capture_output=True, text=True).stdout
+            self.assertIn("meta mark 0x00000203 meta priority set 1:203", table)
 
         tc.update_class("bulk", 2, 20)
         self.assertIn("1:20 parent 1:1 rate 2Mbit ceil 20Mbit",
