@@ -87,19 +87,16 @@ a { color: var(--accent); }
 .script-head h2 { font-size: 16px; }
 .stepnav { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.step { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; background: var(--panel-2); transition: border-color .2s, background .2s; }
+.step { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; background: var(--panel-2); transition: border-color .2s, background .2s, box-shadow .2s; }
 .step:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
-.step .s-top { display: flex; align-items: center; gap: 8px; }
-.step .who { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
-.step .s-title { font-weight: 620; font-size: 14px; }
-.step .s-body { display: none; margin-top: 8px; font-size: 13.5px; }
+.step .s-top { display: flex; align-items: center; gap: 9px; }
+.step .s-num { width: 22px; height: 22px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted); }
+.step .s-title { font-weight: 620; font-size: 14px; flex: 1; }
+.step .who { font-size: 11px; font-weight: 750; padding: 2px 7px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.step .s-note { margin: 4px 0 0 31px; font-size: 12.5px; color: var(--muted); }
+.step .s-actions { margin-left: 31px; }
 .step.active { border-color: var(--accent); background: var(--panel); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
-.step.active .s-body { display: block; }
-.step.done .s-title { color: var(--muted); }
-.step.done .who::after { content: " ✓"; }
-.say { border-left: 3px solid var(--accent); padding: 6px 10px; margin: 8px 0; background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 0 6px 6px 0; font-style: italic; }
-.look { margin: 6px 0 8px; padding-left: 18px; color: var(--muted); }
-.look li { margin: 2px 0; }
+.step.active .s-num { background: var(--accent); color: #fff; }
 .s-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
 /* ---------- buttons ---------- */

@@ -12,7 +12,7 @@ On a shared link, one big download can eat all the bandwidth and make video call
 
 ## ▶ Presenting it
 
-- **Live demo console** (on the Ubuntu lab laptop): `sudo ./start_demo.sh`, then open **http://localhost:8080**. One page drives the whole demo: buttons for every step, live charts, a speaking script per member, and a tab for each module.
+- **Live demo console** (on the Ubuntu lab laptop): `sudo ./start_demo.sh`, then open **http://localhost:8080**. One page drives the whole demo: a step-by-step walkthrough with buttons, live charts, and a tab for each module.
 - **Online simulation** (any computer, nothing to install): **https://abdalkhan18.github.io/adaptive-bandwidth-manager/**. The same console, running a labelled model of the system; its Results tab shows real recorded runs.
 - **The full walkthrough:** [PRESENTING.md](PRESENTING.md) has the setup, the 8-minute run sheet (who clicks what, what to say), the numbers to quote, the backup plan, and likely questions.
 

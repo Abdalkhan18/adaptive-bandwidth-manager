@@ -81,53 +81,28 @@
     }
   }
 
-  // ------------------------------------------------------------ demo script
+  // ------------------------------------------------------------ walkthrough
+  // The demo steps, in order. Module tags show which part of the system each
+  // step exercises. (Speaking notes live in PRESENTING.md, not on screen.)
+  const MODULES = { M1: "Test bed", M2: "Policy engine", M3: "tc enforcer", M4: "Classifier", M5: "Controller" };
   const STEPS = [
-    {
-      who: "M1", title: "The lab and the problem",
-      say: "This is our lab: six Linux network namespaces on one laptop, a gateway, a switch, a server and three students. The link is a plain 20 Mbit line with no priorities, like a cheap router. Now c1 starts a big download and c2 joins a video call.",
-      look: ["c1's download grabs almost all 20 Mbit (~18.8)", "ping RTT jumps from ~0.06 ms to over 10 ms: about 190x worse (bufferbloat, a full queue)", "call jitter rises ~30x (0.03 -> ~1 ms): every packet waits behind the download"],
-      actions: [{ label: "1 · Build lab", act: "lab_setup" }, { label: "2 · Baseline on", act: "baseline_on" },
-                { label: "3 · Ping c2", flow: "ping:c2:300" }, { label: "4 · Download c1", flow: "bulk:c1:120" }, { label: "5 · Call c2", flow: "call:c2:120" }],
-    },
-    {
-      who: "M2", title: "The policy and the dashboard",
-      say: "The admin only writes this YAML file: calls are guaranteed 6 Mbit, downloads normally get at most 12, and each student is capped at 10. My code validates every field, so a mistake can never crash the gateway, and the dashboard shows the live state.",
-      look: ["policy.yaml in the editor tab", "M2's dashboard tab (per-client bars, NORMAL/LENT badge, event log)"],
+    { mod: "M1", title: "Baseline: an unmanaged link", note: "20 Mbit, one queue, no priorities",
+      actions: [{ label: "Build lab", act: "lab_setup" }, { label: "Baseline on", act: "baseline_on" },
+                { label: "Ping c2", flow: "ping:c2:300" }, { label: "Download c1", flow: "bulk:c1:120" }, { label: "Call c2", flow: "call:c2:120" }] },
+    { mod: "M2", title: "Policy and dashboard", note: "policy.yaml, validated and applied",
       actions: [{ label: "Stop traffic", act: "traffic_stop_all" }, { label: "Baseline off", act: "baseline_off" },
-                { label: "Start manager", act: "manager_start" }, { label: "Show policy", tab: "policy" }, { label: "Show dashboard", tab: "dash" }],
-    },
-    {
-      who: "M3", title: "The tc tree (HTB + fq_codel)",
-      say: "My part turns the policy into a real Linux queue tree with tc. HTB gives each class a guaranteed rate and a ceiling it can borrow up to: realtime 6 guaranteed, bulk 2 guaranteed and capped at 12. Each student has a leaf under each class, capped at 10, with fq_codel inside so one flow can't hog the queue.",
-      look: ["1:10 realtime and 1:20 bulk, with leaves 1:101 to 1:203", "start the download: bytes grow in 1:201 only (bulk, client 1)", "bulk ceil 12: M5 will change it live"],
-      actions: [{ label: "Show tc tree", tab: "tc" }, { label: "Download c1", flow: "bulk:c1:120" }],
-    },
-    {
-      who: "M4", title: "Marks and counters (nftables)",
-      say: "Before a packet leaves, my nftables rules stamp it with a number: class and client, so 0x201 means bulk for client 1. The tc filters read that number. A second chain counts bytes per client and per class every two seconds, and that's what the controller sees.",
-      look: ["mark_pkts chain: sport 5201 -> 0x2nn, sport 5202 -> 0x1nn", "acct chain: counters growing for 10.0.0.2 and mark 0x201"],
-      actions: [{ label: "Show nft rules", tab: "nft" }],
-    },
-    {
-      who: "M5", title: "The adaptive controller",
-      say: "Every two seconds I read realtime usage. No call for three cycles: I lend, and the bulk ceiling goes from 12 to 20. As soon as a call starts, I restore 12 in the very next cycle, so the call always has room. Lending is slow and restoring is fast on purpose, so it never flaps.",
-      look: ["two downloads, no call: after ~6 s the badge turns LENT, ceiling 12 -> 20, c1 + c3 go from ~6 to ~10 each", "start the call: back to NORMAL within one or two cycles, the call stays clean", "stop the call: lent again ~8 s later"],
+                { label: "Start manager", act: "manager_start" }, { label: "Policy", tab: "policy" }, { label: "Dashboard", tab: "dash" }] },
+    { mod: "M3", title: "Traffic-control tree", note: "HTB classes, per-client leaves, fq_codel",
+      actions: [{ label: "tc tree", tab: "tc" }, { label: "Download c1", flow: "bulk:c1:120" }] },
+    { mod: "M4", title: "Packet marking and counters", note: "nftables marks 0xcnn, byte counters",
+      actions: [{ label: "nft rules", tab: "nft" }] },
+    { mod: "M5", title: "Adaptive lending", note: "NORMAL \u2194 LENT every 2 s",
       actions: [{ label: "Download c1", flow: "bulk:c1:120" }, { label: "Download c3", flow: "bulk:c3:120" },
-                { label: "Call c2 on/off", flow: "call:c2:120" }, { label: "Show decisions", tab: "log" }],
-    },
-    {
-      who: "M2", title: "Hot reload (S6) and a bad file (S7)",
-      say: "Now I change the policy while everything runs: normal ceiling 12 down to 10. The watcher notices in about a second and the tree is rebuilt, no restart. And if someone saves a broken file, the old policy keeps running and the dashboard shows a red banner.",
-      look: ["after saving: 'policy reloaded' in the decisions, ceiling now 10", "broken YAML: red banner at the top, traffic unaffected", "restore the default afterwards"],
-      actions: [{ label: "12 → 10 + save", fn: "polEx1" }, { label: "Break YAML + save", fn: "polEx2" }, { label: "Restore default", fn: "polReset" }],
-    },
-    {
-      who: "M1", title: "Results and summary",
-      say: "Here are the measured results. Under a full download, the manager cut ping delay from 11.5 ms to 0.06 ms and call jitter from about 1 ms to 0.03 ms. Each student stops at their 10 Mbit limit, three downloads split the link evenly, and spare bandwidth is taken back about one second after a call starts.",
-      look: ["before/after table: RTT 11.5 -> 0.06 ms, jitter 0.97 -> 0.03 ms", "adaptive timeline: LENT -> call -> NORMAL in ~1 s -> LENT again", "honest S5 finding: HTB already protects the call; adaptive gets 16.4 of static-20's 19.1 Mbit/s while keeping 8 Mbit of headroom during calls"],
-      actions: [{ label: "Show results", tab: "results" }, { label: "Stop everything", fn: "stopAll" }],
-    },
+                { label: "Call c2", flow: "call:c2:120" }, { label: "Decisions", tab: "log" }] },
+    { mod: "M2", title: "Live policy reload", note: "hot reload and invalid-file handling",
+      actions: [{ label: "Ceiling 12 \u2192 10", fn: "polEx1" }, { label: "Invalid YAML", fn: "polEx2" }, { label: "Restore", fn: "polReset" }] },
+    { mod: "M1", title: "Measured results", note: "scenarios S1\u2013S5",
+      actions: [{ label: "Results", tab: "results" }, { label: "Stop everything", fn: "stopAll" }] },
   ];
   let cur = 0;
 
@@ -136,25 +111,27 @@
     ol.innerHTML = "";
     STEPS.forEach((s, i) => {
       const li = document.createElement("li");
-      li.className = "step" + (i === cur ? " active" : "") + (i < cur ? " done" : "");
-      li.innerHTML = `<div class="s-top"><span class="who">${s.who}</span><span class="s-title">${i + 1}. ${s.title}</span></div>
-        <div class="s-body"><div class="say">“${s.say}”</div>
-        <div class="muted">Point at:</div><ul class="look">${s.look.map((x) => `<li>${x}</li>`).join("")}</ul>
-        <div class="s-actions"></div></div>`;
+      li.className = "step" + (i === cur ? " active" : "");
+      li.innerHTML = `<div class="s-top"><span class="s-num">${i + 1}</span><span class="s-title">${s.title}</span>
+          <span class="who" title="${MODULES[s.mod]}">${s.mod}</span></div>
+        <div class="s-note">${MODULES[s.mod]} \u00b7 ${s.note}</div>
+        <div class="s-actions"></div>`;
       const box = li.querySelector(".s-actions");
       s.actions.forEach((a) => {
         const b = document.createElement("button");
         b.className = "btn sm" + (a.tab ? " ghost" : "") + (a.flow ? " tgl" : "");
         b.textContent = a.label;
         if (a.flow) b.dataset.flow = a.flow;
-        b.onclick = (ev) => { ev.stopPropagation(); runStepAction(a, b); };
+        b.onclick = (ev) => { ev.stopPropagation(); if (cur !== i) { cur = i; markActive(); } runStepAction(a, b); };
         box.appendChild(b);
       });
-      li.onclick = () => { cur = i; renderSteps(); };
+      li.onclick = () => { cur = i; markActive(); };
       ol.appendChild(li);
     });
-    $("#step-count").textContent = `${cur + 1} / ${STEPS.length}`;
     syncFlowButtons();
+  }
+  function markActive() {
+    $$("#steps .step").forEach((el, i) => el.classList.toggle("active", i === cur));
   }
   function runStepAction(a, btn) {
     if (a.act) return act({ action: a.act }, btn);
@@ -165,8 +142,8 @@
     if (a.fn === "polReset") return policyReset(true);
     if (a.fn === "stopAll") return (async () => { await act({ action: "traffic_stop_all" }); await act({ action: "manager_stop" }); })();
   }
-  $("#prev").onclick = () => { cur = Math.max(0, cur - 1); renderSteps(); };
-  $("#next").onclick = () => { cur = Math.min(STEPS.length - 1, cur + 1); renderSteps(); };
+  $("#prev").onclick = () => { cur = Math.max(0, cur - 1); markActive(); };
+  $("#next").onclick = () => { cur = Math.min(STEPS.length - 1, cur + 1); markActive(); };
   document.addEventListener("keydown", (e) => {
     if (["TEXTAREA", "INPUT", "SELECT"].includes(document.activeElement.tagName)) return;
     if (e.key === "ArrowRight") $("#next").click();

@@ -50,16 +50,16 @@ sudo ./start_demo.sh --stop     # afterwards: stop everything, remove the lab
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Adaptive Bandwidth Manager        ● Lab  ● Link: managed  ● Manager  [LENT]  │ ← status + big mode badge
 ├───────────────┬──────────────────────────────────────────────────────────────┤
-│ Demo script   │  c1  c2  c3  bulk ceiling  call jitter  call loss  ping RTT  │ ← live numbers
-│ 1 M1 ...      │  ┌ Throughput per client ┐  ┌ Call quality ┐                 │ ← live charts (2 min)
-│ 2 M2 ...      │  └───────────────────────┘  └──────────────┘                 │
+│ Walkthrough   │  c1  c2  c3  bulk ceiling  call jitter  call loss  ping RTT  │ ← live numbers
+│ 1 Baseline M1 │  ┌ Throughput per client ┐  ┌ Call quality ┐                 │ ← live charts (2 min)
+│ 2 Policy   M2 │  └───────────────────────┘  └──────────────┘                 │
 │ ...           │  [Build lab] [Baseline on] [Start manager] [⬇ c1] [☎ c2] ... │ ← all buttons
-│ (what to say, │  M3 tc tree | M4 nft | M5 decisions | M2 policy | M1 results │ ← one tab per member
-│  what to show)│                                                              │
+│ (steps + their│  M3 tc tree | M4 nft | M5 decisions | M2 policy | M1 results │ ← one tab per member
+│  buttons)     │                                                              │
 └───────────────┴──────────────────────────────────────────────────────────────┘
 ```
 
-- The **left column is your script**: each step shows who speaks, what to say, what to point at, and its buttons in order. Use the ← → arrow keys to move between steps.
+- The **left column is the walkthrough**: the seven steps in order, each with a short title, a module tag (M1–M5) and its buttons. Use the ← → arrow keys to highlight the current step. Nothing to read out is shown on screen; what to say is in section 4 of this file, so learn it or keep it on your phone.
 - Traffic buttons show the **seconds left** while they run. Click again to stop.
 - **Link** says what shapes the network: `baseline 20 Mbit` (the problem) or `managed (HTB)` (our system).
 
@@ -73,10 +73,10 @@ Start state: the console is open on step 1, the lab is built, nothing else is ru
 
 | Click | Say | Point at |
 |---|---|---|
-| **2 · Baseline on** | "This is our lab: six Linux network namespaces on one laptop, a gateway, a switch, a server and three students. Right now the link is a plain 20 Mbit line with no priorities, like a cheap home router." | Link pill: *baseline 20 Mbit* |
-| **3 · Ping c2** | "c2 keeps pinging the server so we can see delay." | ping RTT ≈ 0.06 ms |
-| **4 · Download c1** | "Now c1 starts a big download…" | c1 jumps to ~18–19 Mbit/s |
-| **5 · Call c2** | "…and c2 joins a video call." | **ping RTT jumps to ~10+ ms, about 190× worse**; call jitter ~30× up |
+| **Baseline on** | "This is our lab: six Linux network namespaces on one laptop, a gateway, a switch, a server and three students. Right now the link is a plain 20 Mbit line with no priorities, like a cheap home router." | Link pill: *baseline 20 Mbit* |
+| **Ping c2** | "c2 keeps pinging the server so we can see delay." | ping RTT ≈ 0.06 ms |
+| **Download c1** | "Now c1 starts a big download…" | c1 jumps to ~18–19 Mbit/s |
+| **Call c2** | "…and c2 joins a video call." | **ping RTT jumps to ~10+ ms, about 190× worse**; call jitter ~30× up |
 
 > "The download fills the router's queue, so every call packet waits behind it. That's bufferbloat, and it's why calls stutter."
 
@@ -85,14 +85,14 @@ Start state: the console is open on step 1, the lab is built, nothing else is ru
 | Click | Say | Point at |
 |---|---|---|
 | **Stop traffic**, **Baseline off**, **Start manager** | "Now we switch our system on." | Manager pill green, badge **NORMAL** |
-| **Show policy** | "The admin only writes this YAML: calls are guaranteed 6 Mbit, downloads normally get at most 12, each student is capped at 10. My code validates every field, so a typo can never crash the gateway." | `policy.yaml` |
-| **Show dashboard** | "And this is the dashboard: live per-student bars, the mode and the event log, updated every 2 seconds." | M2 dashboard tab |
+| **Policy** | "The admin only writes this YAML: calls are guaranteed 6 Mbit, downloads normally get at most 12, each student is capped at 10. My code validates every field, so a typo can never crash the gateway." | `policy.yaml` |
+| **Dashboard** | "And this is the dashboard: live per-student bars, the mode and the event log, updated every 2 seconds." | M2 dashboard tab |
 
 ### Step 3 · M3 · The tc tree (≈1:15)
 
 | Click | Say | Point at |
 |---|---|---|
-| **Show tc tree** | "My part turns the policy into a real Linux queue tree with `tc`. HTB gives each class a guaranteed rate and a ceiling it can borrow up to: realtime 6 guaranteed, bulk 2 guaranteed and capped at 12. Each student has their own leaf under each class, capped at 10, with fq_codel inside so one flow can't hog the queue." | `1:10` realtime, `1:20` bulk, leaves `1:101…1:203` |
+| **tc tree** | "My part turns the policy into a real Linux queue tree with `tc`. HTB gives each class a guaranteed rate and a ceiling it can borrow up to: realtime 6 guaranteed, bulk 2 guaranteed and capped at 12. Each student has their own leaf under each class, capped at 10, with fq_codel inside so one flow can't hog the queue." | `1:10` realtime, `1:20` bulk, leaves `1:101…1:203` |
 | **Download c1** | "Watch the bytes: they land in 1:201, bulk for client 1, and nowhere else. And c1 now stops at 10 Mbit, its limit." | MB sent grows only in `1:201`; c1 ≈ 10.0 |
 | — | "The bulk ceiling is 12 right now. M5 will change it live without interrupting the download." | `bulk 1:20 … ceil 12.0` |
 
@@ -100,7 +100,7 @@ Start state: the console is open on step 1, the lab is built, nothing else is ru
 
 | Click | Say | Point at |
 |---|---|---|
-| **Show nft rules** | "Before a packet leaves, my nftables rules stamp it with a number: class and client. 0x201 means bulk, client 1. M3's tree reads exactly that number. A second chain counts bytes per client and per class, and that's what the controller reads every 2 seconds." | `mark_pkts` chain (sport 5201 → 0x2nn); `acct` counters growing |
+| **nft rules** | "Before a packet leaves, my nftables rules stamp it with a number: class and client. 0x201 means bulk, client 1. M3's tree reads exactly that number. A second chain counts bytes per client and per class, and that's what the controller reads every 2 seconds." | `mark_pkts` chain (sport 5201 → 0x2nn); `acct` counters growing |
 
 ### Step 5 · M5 · The adaptive controller (≈1:30)
 
@@ -108,23 +108,23 @@ Start state: the console is open on step 1, the lab is built, nothing else is ru
 |---|---|---|
 | **Download c1**, **Download c3** | "Two students download, no call." | after ~6 s: badge **LENT**, ceiling **12 → 20**, c1 and c3 go from ~6 to **~10 each** |
 | — | "Every 2 seconds I read realtime usage. Three idle cycles and I lend the spare bandwidth to downloads." | dashed ceiling line steps up |
-| **Call c2 on/off** | "Now a call starts…" | within 1–2 s: **NORMAL**, ceiling back to 12, c1/c3 ≈ 6, call jitter tiny |
-| **Show decisions** | "Lending is slow, restoring is fast, on purpose: a call never waits more than one cycle, and the system doesn't flap." | `NORMAL -> LENT`, `LENT -> NORMAL` lines |
-| **Call c2 on/off** again | "Call over: about 8 seconds later the bandwidth is lent again." | badge back to LENT |
+| **Call c2** | "Now a call starts…" | within 1–2 s: **NORMAL**, ceiling back to 12, c1/c3 ≈ 6, call jitter tiny |
+| **Decisions** | "Lending is slow, restoring is fast, on purpose: a call never waits more than one cycle, and the system doesn't flap." | `NORMAL -> LENT`, `LENT -> NORMAL` lines |
+| **Call c2** again (stops it) | "Call over: about 8 seconds later the bandwidth is lent again." | badge back to LENT |
 
 ### Step 6 · M2 · Hot reload and a broken file (≈0:45)
 
 | Click | Say | Point at |
 |---|---|---|
-| **12 → 10 + save** | "I change the policy while everything runs: normal ceiling 12 down to 10. No restart." | in ~2 s: ceiling **10**, downloads ~5 each, log: *policy reloaded* |
-| **Break YAML + save** | "And if someone saves a broken file…" | **red banner**, traffic unaffected |
-| **Restore default** | "…the old policy keeps running until it's fixed." | banner disappears, ceiling 12 |
+| **Ceiling 12 → 10** | "I change the policy while everything runs: normal ceiling 12 down to 10. No restart." | in ~2 s: ceiling **10**, downloads ~5 each, log: *policy reloaded* |
+| **Invalid YAML** | "And if someone saves a broken file…" | **red banner**, traffic unaffected |
+| **Restore** | "…the old policy keeps running until it's fixed." | banner disappears, ceiling 12 |
 
 ### Step 7 · M1 · Results and summary (≈1:00)
 
 | Click | Say | Point at |
 |---|---|---|
-| **Show results** | "Here are the measured results. Under a full download, the manager cut ping delay from 11.5 ms to 0.06 ms, and call jitter from about 1 ms to 0.03 ms. Each student stops at their limit, three downloads split the link evenly, and bandwidth is taken back about one second after a call starts." | the table + `baseline_vs_managed.png` + `adaptive_timeline.png` |
+| **Results** | "Here are the measured results. Under a full download, the manager cut ping delay from 11.5 ms to 0.06 ms, and call jitter from about 1 ms to 0.03 ms. Each student stops at their limit, three downloads split the link evenly, and bandwidth is taken back about one second after a call starts." | the table + `baseline_vs_managed.png` + `adaptive_timeline.png` |
 | — | "Our honest finding from S5: HTB already protects the call by itself. The controller's value is getting most of the throughput of an uncapped link while keeping 8 Mbit of headroom whenever a call is active." | `s5_comparison.png` |
 | **Stop everything** | "Stopping the manager removes every rule, so the gateway is left exactly as it was. Thank you, questions?" | Link pill: unshaped |
 
@@ -153,7 +153,7 @@ These are in `docs/recorded_run/`. Replace them with the numbers from your own l
 
 | Problem | Do this |
 |---|---|
-| Lab laptop won't work at all | Open the **online simulation**: https://abdalkhan18.github.io/adaptive-bandwidth-manager/ on any computer. Same console, same script, labelled *SIMULATION MODE*; its Results tab shows the real recorded runs. Say clearly that it's the simulation. |
+| Lab laptop won't work at all | Open the **online simulation**: https://abdalkhan18.github.io/adaptive-bandwidth-manager/ on any computer. Same console, same walkthrough, labelled *SIMULATION MODE*; its Results tab shows the real recorded runs. Say clearly that it's the simulation. |
 | No internet either | Double-click `presenter/static/index.html` from the zip. The simulation runs offline. |
 | Want to show the real thing anyway | Play the backup video of your rehearsal. |
 | A button shows a red error | Read it out; it says what to do (e.g. "build the lab first", "stop the manager first"). |
