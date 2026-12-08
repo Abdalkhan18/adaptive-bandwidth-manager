@@ -1,0 +1,35 @@
+{
+ "m4_accuracy": {
+  "iperf3_download_mbps": 9.54,
+  "m4_get_usage_c1_mbps": 9.872,
+  "m4_class_bulk_mbps": 9.87,
+  "iperf3_call_mbps": 1.997,
+  "m4_get_usage_c2_mbps": 2.04,
+  "m4_class_realtime_mbps": 2.04,
+  "samples": 20,
+  "download_error_pct": 3.48,
+  "call_error_pct": 2.15
+ },
+ "s6_reload": [
+  {
+   "edit": "normal_max_mbps: 10",
+   "log_s": 0.32,
+   "tc_live_s": 0.22
+  },
+  {
+   "edit": "normal_max_mbps: 12",
+   "log_s": 1.03,
+   "tc_live_s": 0.93
+  },
+  {
+   "edit": "normal_max_mbps: 10",
+   "log_s": 0.98,
+   "tc_live_s": 0.93
+  },
+  {
+   "edit": "normal_max_mbps: 12",
+   "log_s": 1.08,
+   "tc_live_s": 0.98
+  }
+ ]
+}

@@ -25,7 +25,7 @@ On a shared link, one big download can eat all the bandwidth and make video call
 | Call jitter | 0.97 ms | **0.03 ms** |
 | c1 download | 18.8 Mbit/s (takes everything) | 9.97 Mbit/s (its 10 Mbit limit) |
 
-S3: three downloads split 6.63 / 6.64 / 6.63 Mbit/s. S4: bandwidth is taken back **1.1 s** after a call starts and lent again ~9 s after it ends. S5 (static 12 / static 20 / adaptive): bulk 12.0 / 19.1 / 16.4 Mbit/s, with the call clean in all three.
+S3: three downloads split 6.63 / 6.64 / 6.63 Mbit/s. S6: a policy edit is live in tc 0.2–1.0 s after saving. M4's usage figures are within 3.5 % of iperf3's. S4: bandwidth is taken back **1.1 s** after a call starts and lent again ~9 s after it ends. S5 (static 12 / static 20 / adaptive): bulk 12.0 / 19.1 / 16.4 Mbit/s, with the call clean in all three.
 
 ## Architecture
 
@@ -51,9 +51,9 @@ Packet path: server -> gateway -> nftables marks the packet `0xcnn` (class *c*, 
 | # | Module | Code | Docs |
 |---|---|---|---|
 | M1 | Test bed and evaluation | `testbed/` | [README](docs/README_M1.md) · [report](docs/M1_report_chapter.md) · [demo](docs/M1_presentation.md) |
-| M2 | Policy engine and dashboard | `policy/`, `dashboard/` | (in code docstrings) |
+| M2 | Policy engine and dashboard | `policy/`, `dashboard/` | [README](docs/README_M2.md) · [report](docs/report_ch_m2_policy.md) |
 | M3 | tc enforcer | `enforcer/` | [README](docs/README_M3.md) · [report](docs/report_ch_m3_enforcer.md) · [demo](docs/M3_presentation.md) |
-| M4 | Classifier and usage monitor | `classify/nft.py`, `classify/monitor/usage.py` | |
+| M4 | Classifier and usage monitor | `classify/nft.py`, `classify/monitor/usage.py` | [README](docs/README_M4.md) · [report](docs/report_ch_m4_classifier.md) |
 | M5 | Adaptive controller and integration | `main.py`, `shared_state.py`, `controller/` | [README](docs/README_M5.md) · [integration](docs/INTEGRATION.md) · [report](docs/report_ch_m5_controller.md) · [intro chapter](docs/report_ch1_introduction_architecture.md) · [demo](docs/presentation_script.md) |
 | all | Demo console | `presenter/`, `start_demo.sh` | [PRESENTING.md](PRESENTING.md) |
 
@@ -91,7 +91,7 @@ sudo ./start_demo.sh                                         # easiest: everythi
 Or step by step:
 
 ```bash
-./venv/bin/python -m unittest discover -s tests -t .        # all 105 tests, no root needed
+./venv/bin/python -m unittest discover -s tests -t .        # all 154 tests, no root needed
 sudo ./testbed/setup_ns.sh                                   # build the lab (M1)
 sudo ip netns exec gw ./venv/bin/python main.py              # run the manager, from the repo root
 # dashboard: http://172.16.0.2:5000 from the host browser
@@ -129,7 +129,7 @@ How the five modules were combined, without changing anyone's code:
 - **M4's folder.** `nft.py` imports `from classify.monitor import usage`, so `usage.py` sits in `classify/monitor/`, which also matches the guide's layout. With that, `main.py` finds M4, and M5's five tests against M4's real code run (they were skipped before).
 - **Package files.** `enforcer/`, `classify/` and `classify/monitor/` got empty `__init__.py` files so Python can import them.
 - **Numbering check.** `tests/test_tc.py` checks that M3's tc filter marks are exactly the marks M2's validator and M4's `nft.py` compute (`0x101` ... `0x203`).
-- **Whole suite.** 105 tests pass together: M1 25, M5 39 (including the real-M4 tests), M3 31 (one builds the real tree when run as root), and presenter 10.
+- **Whole suite.** 154 tests pass together: M1 25, M2 31, M3 31, M4 18, M5 39 (including M5 driving M4's real code), and the demo console 10. Two of them use the real kernel when run as root (M3 builds the real tc tree; M4 loads its real nftables ruleset).
 - **Run end to end for real.** The full system ran in a namespace lab with real iperf3 traffic: M1's runner recorded every scenario (`docs/recorded_run/`), and the console was driven through the whole demo in a browser. That kernel lacked the `fq_codel` and `fw` tc modules, so M3 fell back automatically (see [README_M3](docs/README_M3.md)). On Ubuntu 24.04 the real modules are used.
 - **Known limits** (for the report): per-client limits apply per class; only downloads are shaped; with 10 or more classes M4 writes the class digit of a mark in decimal while M2/M3 use hex (fine for our 2 classes).
 - **Still to do on the presentation laptop:** re-run the scenarios there (Results tab or `run_scenario.py`) so the report uses that machine's numbers, put the S5 sentence into M5's script ("adaptive got 16.4 of static-20's 19.1 Mbit/s while keeping 8 Mbit of headroom during calls"), and record a backup video.

@@ -144,6 +144,8 @@ Start state: the console is open on step 1, the lab is built, nothing else is ru
 | S3: three students download | 6.63 / 6.64 / 6.63 Mbit/s: a fair split |
 | S4: adaptive | call starts → restored in **1.1 s**; call ends → lent again after ~9 s |
 | S5: static 12 / static 20 / adaptive | bulk 12.0 / 19.1 / 16.4 Mbit/s; call clean in all three |
+| S6: edit the policy while running | new ceiling live in tc 0.2–1.0 s after saving, no restart |
+| M4 accuracy vs iperf3 | download +3.5 %, call +2.2 % (target ±10 %) |
 
 These are in `docs/recorded_run/`. Replace them with the numbers from your own laptop after the rehearsal run (section 2).
 
@@ -178,7 +180,7 @@ Each member has a full list: [M1](docs/M1_presentation.md), [M3](docs/M3_present
 | Why per class *and* client? | So each student's limit is enforced and students in a class share fairly. Limitation: the limit applies per class, not across classes. | M3 |
 | How does tc know which packet is which? | M4 marks it `0xcnn` (class, client) in nftables; tc reads the mark and puts it in leaf `1:cnn`. | M4 |
 | sport vs dport? | Downloads come *from* the server port, so we match `sport` towards the client; the opposite direction uses `dport`. | M4 |
-| How accurate is the measurement? | Byte counters → Mbps every 2 s, averaged over two readings; within ~10 % of iperf3's own numbers. | M4 |
+| How accurate is the measurement? | Byte counters → Mbit/s every 2 s, averaged over two readings. Measured against iperf3: download +3.5 %, call +2.2 % (M4 counts packet headers too, iperf3 only the data). | M4 |
 | Why wait 3 cycles to lend but restore at once? | A short pause in a call shouldn't give its bandwidth away, and a starting call should never wait. That prevents flapping. | M5 |
 | Doesn't HTB already borrow by itself? | Yes, and S5 shows it. Our controller adds a *normal* cap (12) so a call always starts with headroom, and lifts it only when no call is active. | M5 |
 | What if tc fails during a change? | The error is logged, the loop keeps running and retries next cycle; the mode only changes if tc succeeded. | M5 / M3 |
